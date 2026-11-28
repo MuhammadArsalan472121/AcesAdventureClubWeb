@@ -12,7 +12,7 @@ import {
 
 import { useNavigation } from '@react-navigation/native';
 import { deleteApp, initializeApp } from 'firebase/app';
-import { createUserWithEmailAndPassword, getAuth, signOut } from 'firebase/auth';
+import { createUserWithEmailAndPassword, getAuth, signOut, onAuthStateChanged } from 'firebase/auth';
 import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
 import Sidebar from '../components/Sidebar';
 import TopBar from '../components/TopBar';
@@ -40,46 +40,57 @@ export default function UserManagementScreen() {
   const [isSuperAdmin, setIsSuperAdmin] = useState<boolean>(false);
 
   useEffect(() => {
-    if (!auth.currentUser) {
-      navigation.reset({
-        index: 0,
-        routes: [{ name: 'AdminLogin' }],
-      });
-      return;
-    }
-
-    const currentUid = auth.currentUser.uid;
-    const currentEmail = auth.currentUser.email?.toLowerCase();
-
-    if (currentUid === SUPER_ADMIN_UID || currentEmail === SUPER_ADMIN_EMAIL) {
-      setIsSuperAdmin(true);
-      // Ensure super admin default phone and role in Firestore
-      setDoc(
-        doc(db, "users", currentUid),
-        {
-          phone: SUPER_ADMIN_PHONE,
-          role: "Super Admin",
-          status: "ACTIVE",
-        },
-        { merge: true }
-      ).catch((err) => console.warn("Failed to set default super admin data:", err));
-    }
-
-    // Fetch user role from Firestore
-    getDoc(doc(db, "users", currentUid))
-      .then((snap) => {
-        if (snap.exists()) {
-          const role = String(snap.data()?.role || snap.data()?.Role || '').trim().toLowerCase().replace(/[\s-]+/g, "_");
-          if (role === 'super_admin' || currentUid === SUPER_ADMIN_UID || currentEmail === SUPER_ADMIN_EMAIL) {
-            setIsSuperAdmin(true);
-          } else {
-            setIsSuperAdmin(false);
-          }
+    const unsub = onAuthStateChanged(auth, (currentUser) => {
+      if (!currentUser) {
+        const isAuthSaved =
+          typeof window !== 'undefined' && window.localStorage?.getItem('aces_admin_authenticated');
+        if (!isAuthSaved) {
+          navigation.reset({
+            index: 0,
+            routes: [{ name: 'AdminLogin' }],
+          });
         }
-      })
-      .catch((err) => {
-        console.warn("Could not fetch admin role:", err);
-      });
+        return;
+      }
+
+      const currentUid = currentUser.uid;
+      const currentEmail = currentUser.email?.toLowerCase();
+
+      if (currentUid === SUPER_ADMIN_UID || currentEmail === SUPER_ADMIN_EMAIL) {
+        setIsSuperAdmin(true);
+        // Ensure super admin default phone and role in Firestore
+        setDoc(
+          doc(db, "users", currentUid),
+          {
+            phone: SUPER_ADMIN_PHONE,
+            role: "Super Admin",
+            status: "ACTIVE",
+          },
+          { merge: true }
+        ).catch((err) => console.warn("Failed to set default super admin data:", err));
+      }
+
+      // Fetch user role from Firestore
+      getDoc(doc(db, "users", currentUid))
+        .then((snap) => {
+          if (snap.exists()) {
+            const role = String(snap.data()?.role || snap.data()?.Role || '')
+              .trim()
+              .toLowerCase()
+              .replace(/[\s-]+/g, "_");
+            if (role === 'super_admin' || currentUid === SUPER_ADMIN_UID || currentEmail === SUPER_ADMIN_EMAIL) {
+              setIsSuperAdmin(true);
+            } else {
+              setIsSuperAdmin(false);
+            }
+          }
+        })
+        .catch((err) => {
+          console.warn("Could not fetch admin role:", err);
+        });
+    });
+
+    return () => unsub();
   }, [navigation]);
 
   console.log('[USERS_DEBUG] UserManagementScreen rendered. users count:', users?.length, users);
@@ -124,7 +135,16 @@ export default function UserManagementScreen() {
   };
 
   const handleOpenEdit = (user: any) => {
-    const isTargetSuper = user.id === SUPER_ADMIN_UID || user.email?.toLowerCase() === SUPER_ADMIN_EMAIL || (user.role && String(user.role).toLowerCase().includes('super'));
+    const isTargetSuper =
+      user.id === SUPER_ADMIN_UID ||
+      user.email?.toLowerCase() === SUPER_ADMIN_EMAIL ||
+      (user.role && String(user.role).toLowerCase().includes('super'));
+
+    if (isTargetSuper && !isSuperAdmin) {
+      alert("Permission Denied: Only Super Admin can edit Super Admin accounts.");
+      return;
+    }
+
     const isUserVerified = isTargetSuper || user.emailVerified === true || user.isVerified === true || String(user.status).toUpperCase() === 'VERIFIED';
     setEditingUserId(user.id);
     setFormError('');
@@ -172,7 +192,17 @@ export default function UserManagementScreen() {
 
     if (editingUserId) {
       try {
-        const isTargetSuper = editingUserId === SUPER_ADMIN_UID || formData.email?.toLowerCase() === SUPER_ADMIN_EMAIL || formData.role === 'Super Admin';
+        const isTargetSuper =
+          editingUserId === SUPER_ADMIN_UID ||
+          formData.email?.toLowerCase() === SUPER_ADMIN_EMAIL ||
+          formData.role === 'Super Admin';
+
+        if (isTargetSuper && !isSuperAdmin) {
+          setSavingLoading(false);
+          setFormError("Permission Denied: Only Super Admin can edit Super Admin accounts.");
+          return;
+        }
+
         const isUserVerified = isTargetSuper || (isSuperAdmin && !!formData.isVerified) || formData.status === 'VERIFIED';
         const finalStatus = isTargetSuper
           ? 'ACTIVE'
@@ -333,16 +363,19 @@ export default function UserManagementScreen() {
           contentContainerStyle={styles.content}
           showsVerticalScrollIndicator={false}
         >
-          {/* Header */}
-          <View style={styles.headerRow}>
-            <View>
+          {/* Consistent Hero Header */}
+          <View style={styles.heroBanner}>
+            <View style={styles.heroLeft}>
+              <View style={styles.heroBadgeRow}>
+                <Text style={styles.heroBadgePill}>👥 MEMBERSHIP & USER ROLES</Text>
+              </View>
               <Text style={styles.title}>User & Membership Management</Text>
               <Text style={styles.subtitle}>
                 Manage registered club members, VIP tier statuses, assigned administrative roles, and accounts.
               </Text>
             </View>
 
-            <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
+            <View style={styles.heroActionsRow}>
               {isSuperAdmin && (
                 <TouchableOpacity style={styles.deleteAllBtn} onPress={handleDeleteAll}>
                   <Text style={styles.deleteAllBtnText}>🗑️ DELETE ALL USERS</Text>
@@ -372,12 +405,27 @@ export default function UserManagementScreen() {
           {/* Users Table */}
           <View style={styles.tableContainer}>
             <View style={styles.tableHeader}>
-              <Text style={[styles.th, { flex: 2.2 }]}>MEMBER</Text>
-              <Text style={[styles.th, { flex: 2 }]}>EMAIL ADDRESS</Text>
-              <Text style={styles.th}>ROLE / TIER</Text>
-              <Text style={styles.th}>STATUS</Text>
-              <Text style={styles.th}>JOIN DATE</Text>
-              <Text style={[styles.th, { textAlign: 'center', width: 150, flex: 0 }]}>ACTIONS</Text>
+              <View style={[styles.thCell, styles.colMember]}>
+                <Text style={styles.th}>MEMBER</Text>
+              </View>
+              <View style={[styles.thCell, styles.colEmail]}>
+                <Text style={styles.th}>EMAIL ADDRESS</Text>
+              </View>
+              <View style={[styles.thCell, styles.colRole]}>
+                <Text style={styles.th}>ROLE / TIER</Text>
+              </View>
+              <View style={[styles.thCell, styles.colLoginStatus]}>
+                <Text style={[styles.th, { textAlign: 'center' }]}>LOGIN STATUS</Text>
+              </View>
+              <View style={[styles.thCell, styles.colAccountStatus]}>
+                <Text style={[styles.th, { textAlign: 'center' }]}>ACCOUNT STATUS</Text>
+              </View>
+              <View style={[styles.thCell, styles.colJoined]}>
+                <Text style={[styles.th, { textAlign: 'center' }]}>JOIN DATE</Text>
+              </View>
+              <View style={[styles.thCell, styles.colActions]}>
+                <Text style={[styles.th, { textAlign: 'right' }]}>ACTIONS</Text>
+              </View>
             </View>
 
             {filteredUsers.length === 0 ? (
@@ -394,22 +442,59 @@ export default function UserManagementScreen() {
                     .toUpperCase()
                   : 'U';
 
+                const isTargetSuper =
+                  user.id === SUPER_ADMIN_UID ||
+                  user.email?.toLowerCase() === SUPER_ADMIN_EMAIL ||
+                  (user.role && String(user.role).toLowerCase().includes('super'));
+
+                const currentAuthUser = auth.currentUser;
+                const isCurrentlyLoggedIn = Boolean(
+                  currentAuthUser && (
+                    user.id === currentAuthUser.uid ||
+                    (user.email && currentAuthUser.email && user.email.toLowerCase().trim() === currentAuthUser.email.toLowerCase().trim())
+                  )
+                );
+
                 return (
                   <View style={styles.tableRow} key={user.id}>
-                    <View style={[styles.td, { flex: 2.2, flexDirection: 'row', alignItems: 'center', gap: 12 }]}>
+                    {/* 1. Member */}
+                    <View style={[styles.tdCell, styles.colMember, { flexDirection: 'row', alignItems: 'center', gap: 12 }]}>
                       <View style={styles.avatar}>
                         <Text style={styles.avatarText}>{initials}</Text>
                       </View>
-                      <View>
-                        <Text style={styles.nameText}>{user.name}</Text>
-                        {user.location ? <Text style={styles.subText}>{user.location}</Text> : null}
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text style={styles.nameText} numberOfLines={1}>{user.name}</Text>
+                        {user.location ? <Text style={styles.subText} numberOfLines={1}>{user.location}</Text> : null}
                       </View>
                     </View>
 
-                    <Text style={[styles.td, { flex: 2 }]}>{user.email}</Text>
-                    <Text style={[styles.td, { fontWeight: '700', color: '#0B5CAD' }]}>{user.role}</Text>
+                    {/* 2. Email */}
+                    <View style={[styles.tdCell, styles.colEmail]}>
+                      <Text style={styles.emailText} numberOfLines={1}>{user.email}</Text>
+                    </View>
 
-                    <View style={styles.td}>
+                    {/* 3. Role */}
+                    <View style={[styles.tdCell, styles.colRole]}>
+                      <Text style={styles.roleText} numberOfLines={1}>{user.role}</Text>
+                    </View>
+
+                    {/* 4. Login Status Indicator */}
+                    <View style={[styles.tdCell, styles.colLoginStatus]}>
+                      {isCurrentlyLoggedIn ? (
+                        <View style={styles.loggedInBadge}>
+                          <View style={styles.onlineDot} />
+                          <Text style={styles.loggedInBadgeText}>Currently Logged In</Text>
+                        </View>
+                      ) : (
+                        <View style={styles.notLoggedInBadge}>
+                          <View style={styles.offlineDot} />
+                          <Text style={styles.notLoggedInBadgeText}>Not Currently Logged In</Text>
+                        </View>
+                      )}
+                    </View>
+
+                    {/* 5. Account Status */}
+                    <View style={[styles.tdCell, styles.colAccountStatus]}>
                       <Text
                         style={[
                           styles.statusTag,
@@ -426,24 +511,36 @@ export default function UserManagementScreen() {
                       </Text>
                     </View>
 
-                    <Text style={styles.td}>{user.joined}</Text>
+                    {/* 6. Join Date */}
+                    <View style={[styles.tdCell, styles.colJoined]}>
+                      <Text style={styles.joinedText}>{user.joined}</Text>
+                    </View>
 
-                    <View style={[styles.tdActions, { width: 150 }]}>
-                      <TouchableOpacity
-                        style={styles.editActionBtn}
-                        onPress={() => handleOpenEdit(user)}
-                      >
-                        <Text style={styles.editActionText}>✏️ Edit</Text>
-                      </TouchableOpacity>
+                    {/* 7. Actions */}
+                    <View style={[styles.tdCell, styles.colActions]}>
+                      <View style={styles.tdActionsInner}>
+                        {isTargetSuper && !isSuperAdmin ? (
+                          <View style={styles.protectedBtn}>
+                            <Text style={styles.protectedBtnText}>🔒 Super Admin Only</Text>
+                          </View>
+                        ) : (
+                          <TouchableOpacity
+                            style={styles.editActionBtn}
+                            onPress={() => handleOpenEdit(user)}
+                          >
+                            <Text style={styles.editActionText}>✏️ Edit</Text>
+                          </TouchableOpacity>
+                        )}
 
-                      {user.id !== SUPER_ADMIN_UID && user.email?.toLowerCase() !== SUPER_ADMIN_EMAIL && (
-                        <TouchableOpacity
-                          style={styles.deleteActionBtn}
-                          onPress={() => handleDelete(user.id, user.name)}
-                        >
-                          <Text style={styles.deleteActionText}>🗑️ Delete</Text>
-                        </TouchableOpacity>
-                      )}
+                        {user.id !== SUPER_ADMIN_UID && user.email?.toLowerCase() !== SUPER_ADMIN_EMAIL && (
+                          <TouchableOpacity
+                            style={styles.deleteActionBtn}
+                            onPress={() => handleDelete(user.id, user.name)}
+                          >
+                            <Text style={styles.deleteActionText}>🗑️ Delete</Text>
+                          </TouchableOpacity>
+                        )}
+                      </View>
                     </View>
                   </View>
                 );
@@ -733,7 +830,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 36,
     paddingTop: 28,
     paddingBottom: 60,
-    minWidth: 800,
+    minWidth: 1040,
   },
 
   headerRow: {
@@ -741,6 +838,46 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 20,
+  },
+
+  heroBanner: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 24,
+    flexWrap: 'wrap',
+    gap: 16,
+  },
+
+  heroLeft: {
+    flex: 1,
+    minWidth: 280,
+  },
+
+  heroBadgeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 6,
+  },
+
+  heroBadgePill: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#0B5CAD',
+    backgroundColor: '#EFF6FF',
+    borderColor: '#BFDBFE',
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: 6,
+    letterSpacing: 0.5,
+  },
+
+  heroActionsRow: {
+    flexDirection: 'row',
+    gap: 12,
+    alignItems: 'center',
+    flexWrap: 'wrap',
   },
 
   title: {
@@ -824,6 +961,7 @@ const styles = StyleSheet.create({
     shadowColor: '#000',
     shadowOpacity: 0.03,
     shadowRadius: 10,
+    minWidth: 1040,
   },
 
   tableHeader: {
@@ -836,8 +974,11 @@ const styles = StyleSheet.create({
     borderBottomColor: '#E2E8F0',
   },
 
+  thCell: {
+    justifyContent: 'center',
+  },
+
   th: {
-    flex: 1,
     fontSize: 12,
     fontWeight: '800',
     color: '#475569',
@@ -853,10 +994,79 @@ const styles = StyleSheet.create({
     borderBottomColor: '#F1F5F9',
   },
 
+  tdCell: {
+    justifyContent: 'center',
+  },
+
   td: {
-    flex: 1,
     fontSize: 14,
     color: '#334155',
+  },
+
+  /* Precise Columns */
+  colMember: {
+    flex: 2.2,
+    minWidth: 190,
+    paddingRight: 12,
+  },
+
+  colEmail: {
+    flex: 2,
+    minWidth: 170,
+    paddingRight: 12,
+  },
+
+  colRole: {
+    width: 125,
+    paddingRight: 10,
+  },
+
+  colLoginStatus: {
+    width: 180,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  colAccountStatus: {
+    width: 130,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  colJoined: {
+    width: 110,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  colActions: {
+    width: 170,
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+  },
+
+  emailText: {
+    fontSize: 13,
+    color: '#334155',
+  },
+
+  roleText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#0B5CAD',
+  },
+
+  joinedText: {
+    fontSize: 13,
+    color: '#475569',
+    textAlign: 'center',
+  },
+
+  tdActionsInner: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+    gap: 8,
   },
 
   avatar: {
@@ -944,6 +1154,74 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
     color: '#DC2626',
+  },
+
+  /* Login Session Badges */
+  loggedInBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#DCFCE7',
+    borderColor: '#86EFAC',
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 20,
+    gap: 6,
+  },
+
+  loggedInBadgeText: {
+    color: '#15803D',
+    fontSize: 11,
+    fontWeight: '800',
+  },
+
+  onlineDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+    backgroundColor: '#16A34A',
+  },
+
+  notLoggedInBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F1F5F9',
+    borderColor: '#CBD5E1',
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 20,
+    gap: 6,
+  },
+
+  notLoggedInBadgeText: {
+    color: '#64748B',
+    fontSize: 11,
+    fontWeight: '600',
+  },
+
+  offlineDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+    backgroundColor: '#94A3B8',
+  },
+
+  protectedBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 6,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  protectedBtnText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#64748B',
   },
 
   emptyState: {

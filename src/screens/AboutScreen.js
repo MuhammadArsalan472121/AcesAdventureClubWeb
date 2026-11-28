@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   SafeAreaView,
   ScrollView,
@@ -34,6 +34,19 @@ export default function AboutScreen() {
     contentMaxWidth,
     paddingHorizontal,
   } = useResponsive();
+
+  const guides = aboutContent?.guides || [];
+  const guidesScrollRef = useRef(null);
+  const [guidesScrollPos, setGuidesScrollPos] = useState(0);
+
+  const handleScrollGuides = (direction) => {
+    if (guidesScrollRef.current) {
+      const scrollStep = isDesktop ? 300 : 250;
+      const newPos = direction === "next" ? guidesScrollPos + scrollStep : Math.max(0, guidesScrollPos - scrollStep);
+      guidesScrollRef.current.scrollTo({ x: newPos, animated: true });
+      setGuidesScrollPos(newPos);
+    }
+  };
 
   useEffect(() => {
     animateHero(".gsap-hero-item");
@@ -112,14 +125,6 @@ export default function AboutScreen() {
                 >
                   <Text style={styles.primaryButtonText}>OUR LEGACY</Text>
                 </TouchableOpacity>
-
-                <TouchableOpacity
-                  className="interactive-btn"
-                  style={[styles.secondaryButton, isMobile && { alignItems: "center", width: "100%" }]}
-                  onPress={() => navigation.navigate("Contact")}
-                >
-                  <Text style={styles.secondaryButtonText}>WATCH THE FILM</Text>
-                </TouchableOpacity>
               </View>
             </View>
           </View>
@@ -147,7 +152,7 @@ export default function AboutScreen() {
                 <View style={styles.iconCircle}>
                   <Ionicons name="compass-outline" size={24} color="#0B5CAD" />
                 </View>
-                <Text style={styles.statNumber}>100+</Text>
+                <Text style={styles.statNumber}>{aboutContent?.statExpeditions || "100+"}</Text>
                 <Text style={styles.statLabel}>EXPEDITIONS</Text>
               </View>
 
@@ -159,7 +164,7 @@ export default function AboutScreen() {
                 <View style={styles.iconCircle}>
                   <Ionicons name="earth-outline" size={24} color="#0B5CAD" />
                 </View>
-                <Text style={styles.statNumber}>50+</Text>
+                <Text style={styles.statNumber}>{aboutContent?.statDestinations || "50+"}</Text>
                 <Text style={styles.statLabel}>DESTINATIONS</Text>
               </View>
 
@@ -171,7 +176,7 @@ export default function AboutScreen() {
                 <View style={styles.iconCircle}>
                   <Ionicons name="people-outline" size={24} color="#0B5CAD" />
                 </View>
-                <Text style={styles.statNumber}>500+</Text>
+                <Text style={styles.statNumber}>{aboutContent?.statExplorers || "500+"}</Text>
                 <Text style={styles.statLabel}>EXPLORERS</Text>
               </View>
 
@@ -183,7 +188,7 @@ export default function AboutScreen() {
                 <View style={styles.iconCircle}>
                   <Ionicons name="shield-checkmark-outline" size={24} color="#0B5CAD" />
                 </View>
-                <Text style={styles.statNumber}>20+</Text>
+                <Text style={styles.statNumber}>{aboutContent?.statGuides || "20+"}</Text>
                 <Text style={styles.statLabel}>EXPERT GUIDES</Text>
               </View>
             </View>
@@ -249,7 +254,7 @@ export default function AboutScreen() {
             ]}
           >
             <View style={{ alignItems: "center", marginBottom: 40 }}>
-              <Text style={styles.principlesTitle}>CORE PRINCIPLES</Text>
+              <Text style={styles.principlesTitle}>{aboutContent?.principlesTitle || "CORE PRINCIPLES"}</Text>
             </View>
 
             {/* 4 Cards Grid */}
@@ -259,9 +264,9 @@ export default function AboutScreen() {
                 <View style={styles.principleIcon}>
                   <Ionicons name="compass-outline" size={24} color="#0B5CAD" />
                 </View>
-                <Text style={styles.cardTitle}>ADVENTURE FIRST</Text>
+                <Text style={styles.cardTitle}>{aboutContent?.principle1Title || "ADVENTURE FIRST"}</Text>
                 <Text style={styles.cardText}>
-                  We pursue the unknown with relentless passion and a non-stop craving for discovery.
+                  {aboutContent?.principle1Desc || "We pursue the unknown with relentless passion and a non-stop craving for discovery."}
                 </Text>
               </View>
 
@@ -270,9 +275,9 @@ export default function AboutScreen() {
                 <View style={styles.principleIcon}>
                   <Ionicons name="shield-checkmark-outline" size={24} color="#0B5CAD" />
                 </View>
-                <Text style={styles.cardTitle}>SAFETY ALWAYS</Text>
+                <Text style={styles.cardTitle}>{aboutContent?.principle2Title || "SAFETY ALWAYS"}</Text>
                 <Text style={styles.cardText}>
-                  Our guide protocols and equipment maintain your security as our highest priority.
+                  {aboutContent?.principle2Desc || "Our guide protocols and equipment maintain your security as our highest priority."}
                 </Text>
               </View>
 
@@ -281,9 +286,9 @@ export default function AboutScreen() {
                 <View style={styles.principleIcon}>
                   <Ionicons name="people-outline" size={24} color="#0B5CAD" />
                 </View>
-                <Text style={styles.cardTitle}>COMMUNITY SPIRIT</Text>
+                <Text style={styles.cardTitle}>{aboutContent?.principle3Title || "COMMUNITY SPIRIT"}</Text>
                 <Text style={styles.cardText}>
-                  We foster lifelong bonds among our members, creating an inclusive global brotherhood of explorers.
+                  {aboutContent?.principle3Desc || "We foster lifelong bonds among our members, creating an inclusive global brotherhood of explorers."}
                 </Text>
               </View>
 
@@ -292,9 +297,9 @@ export default function AboutScreen() {
                 <View style={styles.principleIcon}>
                   <Ionicons name="leaf-outline" size={24} color="#0B5CAD" />
                 </View>
-                <Text style={styles.cardTitle}>RESPECT FOR NATURE</Text>
+                <Text style={styles.cardTitle}>{aboutContent?.principle4Title || "RESPECT FOR NATURE"}</Text>
                 <Text style={styles.cardText}>
-                  We are guardians of the wilderness, committed to strict leave-no-trace principles and conservation.
+                  {aboutContent?.principle4Desc || "We are guardians of the wilderness, committed to strict leave-no-trace principles and conservation."}
                 </Text>
               </View>
             </View>
@@ -324,29 +329,79 @@ export default function AboutScreen() {
                 </Text>
               </View>
 
-              {isDesktop && (
-                <TouchableOpacity style={styles.viewTeamBtn} onPress={() => navigation.navigate("BrowseTrips")}>
-                  <Text style={styles.viewTeamBtnText}>VIEW ALL TEAM</Text>
-                </TouchableOpacity>
+              {/* Auto Scroll Arrow Navigation Buttons for 5+ Guides */}
+              {guides.length >= 5 && (
+                <View style={styles.carouselNavRow}>
+                  <TouchableOpacity
+                    style={styles.carouselArrowBtn}
+                    onPress={() => handleScrollGuides("prev")}
+                    accessibilityRole="button"
+                    accessibilityLabel="Previous guides"
+                  >
+                    <Ionicons name="chevron-back" size={20} color="#0F172A" />
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={styles.carouselArrowBtn}
+                    onPress={() => handleScrollGuides("next")}
+                    accessibilityRole="button"
+                    accessibilityLabel="Next guides"
+                  >
+                    <Ionicons name="chevron-forward" size={20} color="#0F172A" />
+                  </TouchableOpacity>
+                </View>
               )}
             </View>
 
-            {/* Guides Grid */}
-            <View style={[styles.guidesGrid, { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between" }]}>
-              {(aboutContent?.guides || []).map((guide) => (
-                <View
-                  className="gsap-card interactive-card"
-                  style={[styles.guideCard, { width: isDesktop ? "23.5%" : isTablet ? "48%" : "100%", marginBottom: 20 }]}
-                  key={guide.id}
-                >
-                  <Image source={resolveAsset(guide.imageKey || guide.image, "guide1.jpg")} style={styles.guideImage} resizeMode="cover" />
-                  <View style={styles.guideOverlay}>
-                    <Text style={styles.guideCategory}>{guide.category || "MOUNTAIN GUIDE"}</Text>
-                    <Text style={styles.guideName}>{guide.name}</Text>
+            {/* Guides Display: Horizontal Carousel for 5+ guides, otherwise neat Responsive Grid */}
+            {guides.length >= 5 ? (
+              <ScrollView
+                ref={guidesScrollRef}
+                horizontal={true}
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.guidesHorizontalScroll}
+                onScroll={(e) => setGuidesScrollPos(e.nativeEvent.contentOffset.x)}
+                scrollEventThrottle={16}
+              >
+                {guides.map((guide) => (
+                  <View
+                    className="gsap-card interactive-card"
+                    style={[styles.guideCardHorizontal, { width: isDesktop ? 280 : 240 }]}
+                    key={guide.id}
+                  >
+                    <Image
+                      source={resolveAsset(guide.imageKey || guide.image, "guide1.jpg")}
+                      style={styles.guideImage}
+                      resizeMode="cover"
+                    />
+                    <View style={styles.guideOverlay}>
+                      <Text style={styles.guideCategory}>{guide.category || "MOUNTAIN GUIDE"}</Text>
+                      <Text style={styles.guideName}>{guide.name}</Text>
+                    </View>
                   </View>
-                </View>
-              ))}
-            </View>
+                ))}
+              </ScrollView>
+            ) : (
+              <View style={[styles.guidesGrid, { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between" }]}>
+                {guides.map((guide) => (
+                  <View
+                    className="gsap-card interactive-card"
+                    style={[styles.guideCard, { width: isDesktop ? "23.5%" : isTablet ? "48%" : "100%", marginBottom: 20 }]}
+                    key={guide.id}
+                  >
+                    <Image
+                      source={resolveAsset(guide.imageKey || guide.image, "guide1.jpg")}
+                      style={styles.guideImage}
+                      resizeMode="cover"
+                    />
+                    <View style={styles.guideOverlay}>
+                      <Text style={styles.guideCategory}>{guide.category || "MOUNTAIN GUIDE"}</Text>
+                      <Text style={styles.guideName}>{guide.name}</Text>
+                    </View>
+                  </View>
+                ))}
+              </View>
+            )}
           </View>
         </View>
 
@@ -652,20 +707,38 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
 
-  viewTeamBtn: {
-    borderWidth: 1.5,
+  carouselNavRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    marginTop: 12,
+  },
+
+  carouselArrowBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: "#F1F5F9",
+    borderWidth: 1,
     borderColor: "#CBD5E1",
-    paddingHorizontal: 22,
-    paddingVertical: 10,
-    borderRadius: 24,
+    alignItems: "center",
+    justifyContent: "center",
     cursor: "pointer",
   },
 
-  viewTeamBtnText: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: "#0F172A",
-    letterSpacing: 1,
+  guidesHorizontalScroll: {
+    flexDirection: "row",
+    gap: 20,
+    paddingVertical: 10,
+    marginTop: 20,
+  },
+
+  guideCardHorizontal: {
+    height: 360,
+    borderRadius: 20,
+    overflow: "hidden",
+    elevation: 6,
+    flexShrink: 0,
   },
 
   guidesGrid: {

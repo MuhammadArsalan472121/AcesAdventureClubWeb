@@ -1,25 +1,103 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
-import { signOut } from 'firebase/auth';
-import { auth } from '../screens/firebaseConfig';
+import { useNavigation, useRoute } from '@react-navigation/native';
+import { signOut, onAuthStateChanged } from 'firebase/auth';
+import { doc, onSnapshot, updateDoc } from 'firebase/firestore';
+import { auth, db } from '../screens/firebaseConfig';
 import { useData } from '../context/DataContext';
+import { useAuth } from '../context/AuthContext';
 
 export default function TopBar() {
   const navigation = useNavigation<any>();
+  let currentRouteName = 'AdminDashboard';
+  try {
+    const route = useRoute();
+    if (route?.name) currentRouteName = route.name;
+  } catch (_e) {}
+
+  const activeNav =
+    currentRouteName === 'AdminTrips'
+      ? 'Trips'
+      : currentRouteName === 'AdminUsers'
+      ? 'Users'
+      : currentRouteName === 'AdminGallery'
+      ? 'Gallery'
+      : 'Overview';
 
   const { socialLinks, contactContent, updateSocialLinks } = useData() as any;
+  const { userProfile: authUserProfile } = useAuth() as any;
 
   const [adminName, setAdminName] = useState(() => {
     if (typeof window !== 'undefined' && window.localStorage) {
-      return localStorage.getItem('aces_club_admin_name') || 'Hammad';
+      return localStorage.getItem('aces_club_admin_name') || '';
     }
-    return 'Hammad';
+    return '';
   });
+  const [adminEmail, setAdminEmail] = useState('');
+  const [adminRole, setAdminRole] = useState('Admin');
+
+  useEffect(() => {
+    const unsubAuth = onAuthStateChanged(auth, (currentUser) => {
+      if (currentUser) {
+        const email = currentUser.email || '';
+        const defaultName =
+          currentUser.displayName || (email ? email.split('@')[0] : 'Administrator');
+
+        setAdminEmail(email);
+
+        const isSuperUid = currentUser.uid === 'dAA4wFxhnjZHLP5yQA4lwuiSKDv1';
+        const isSuperEmail = email.toLowerCase() === 'superadmin@acesclub.com';
+
+        // Real-time listener for current admin user document in Firestore
+        const userDocRef = doc(db, 'users', currentUser.uid);
+        const unsubDoc = onSnapshot(
+          userDocRef,
+          (docSnap) => {
+            if (docSnap.exists()) {
+              const data = docSnap.data();
+              const isSuper =
+                isSuperUid ||
+                isSuperEmail ||
+                String(data?.role || '').toLowerCase().includes('super');
+              const resolvedRole = isSuper ? 'Super Admin' : (data?.role || 'Admin');
+              const resolvedName =
+                data?.name || data?.fullName || authUserProfile?.fullName || defaultName;
+
+              setAdminName(resolvedName);
+              setAdminRole(resolvedRole);
+              if (typeof window !== 'undefined' && window.localStorage) {
+                localStorage.setItem('aces_club_admin_name', resolvedName);
+              }
+            } else {
+              const isSuper = isSuperUid || isSuperEmail;
+              const resolvedRole = isSuper ? 'Super Admin' : (authUserProfile?.role || 'Admin');
+              const resolvedName = authUserProfile?.fullName || defaultName;
+              setAdminName(resolvedName);
+              setAdminRole(resolvedRole);
+            }
+          },
+          (err) => {
+            console.warn('[TOPBAR_AUTH] Snapshot error:', err);
+            const isSuper = isSuperUid || isSuperEmail;
+            setAdminName(authUserProfile?.fullName || defaultName);
+            setAdminRole(isSuper ? 'Super Admin' : (authUserProfile?.role || 'Admin'));
+          }
+        );
+
+        return () => unsubDoc();
+      } else {
+        setAdminName('Administrator');
+        setAdminEmail('');
+        setAdminRole('Admin');
+      }
+    });
+
+    return () => unsubAuth();
+  }, [authUserProfile]);
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [editModalOpen, setEditModalOpen] = useState(false);
-  const [editNameInput, setEditNameInput] = useState(adminName);
+  const [editNameInput, setEditNameInput] = useState(adminName || 'Administrator');
 
   // Social handles state
   const [editInstaInput, setEditInstaInput] = useState(
@@ -90,10 +168,21 @@ export default function TopBar() {
   };
 
   const handleSaveProfile = async () => {
-    const trimmed = editNameInput.trim() || 'Hammad';
+    const trimmed = editNameInput.trim() || adminName || 'Administrator';
     setAdminName(trimmed);
     if (typeof window !== 'undefined' && window.localStorage) {
       localStorage.setItem('aces_club_admin_name', trimmed);
+    }
+
+    if (auth.currentUser) {
+      try {
+        await updateDoc(doc(db, 'users', auth.currentUser.uid), {
+          name: trimmed,
+          fullName: trimmed,
+        });
+      } catch (err) {
+        console.warn('[TOPBAR_SAVE_PROFILE_FIRESTORE]', err);
+      }
     }
 
     if (updateSocialLinks) {
@@ -114,38 +203,34 @@ export default function TopBar() {
 
   return (
     <View style={styles.container}>
-      <View style={styles.searchBox}>
-        <Text style={styles.searchIcon}>🔍</Text>
-        <Text style={styles.searchText}>Search club console...</Text>
-      </View>
-
+      {/* Navigation tabs */}
       <View style={styles.navigation}>
         <Pressable
-          style={[styles.navItem, styles.activeNavItem]}
+          style={[styles.navItem, activeNav === 'Overview' && styles.activeNavItem]}
           onPress={() => navigation.navigate('AdminDashboard')}
         >
-          <Text style={styles.activeNavText}>Overview</Text>
+          <Text style={activeNav === 'Overview' ? styles.activeNavText : styles.navText}>Overview</Text>
         </Pressable>
 
         <Pressable
-          style={styles.navItem}
+          style={[styles.navItem, activeNav === 'Trips' && styles.activeNavItem]}
           onPress={() => navigation.navigate('AdminTrips')}
         >
-          <Text style={styles.navText}>Trips</Text>
+          <Text style={activeNav === 'Trips' ? styles.activeNavText : styles.navText}>Trips</Text>
         </Pressable>
 
         <Pressable
-          style={styles.navItem}
+          style={[styles.navItem, activeNav === 'Users' && styles.activeNavItem]}
           onPress={() => navigation.navigate('AdminUsers')}
         >
-          <Text style={styles.navText}>Users</Text>
+          <Text style={activeNav === 'Users' ? styles.activeNavText : styles.navText}>Users</Text>
         </Pressable>
 
         <Pressable
-          style={styles.navItem}
+          style={[styles.navItem, activeNav === 'Gallery' && styles.activeNavItem]}
           onPress={() => navigation.navigate('AdminGallery')}
         >
-          <Text style={styles.navText}>Gallery</Text>
+          <Text style={activeNav === 'Gallery' ? styles.activeNavText : styles.navText}>Gallery</Text>
         </Pressable>
       </View>
 
@@ -171,15 +256,15 @@ export default function TopBar() {
           style={styles.profileTrigger}
         >
           <View style={{ alignItems: 'flex-end' }}>
-            <Text style={styles.name}>{adminName}</Text>
+            <Text style={styles.name}>{adminName || 'Administrator'}</Text>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-              <Text style={styles.role}>Super Admin</Text>
+              <Text style={styles.role}>{adminRole}</Text>
               <Text style={styles.dropdownArrow}>{menuOpen ? '▲' : '▼'}</Text>
             </View>
           </View>
 
           <View style={styles.avatar}>
-            <Text style={styles.avatarText}>{getInitials(adminName)}</Text>
+            <Text style={styles.avatarText}>{getInitials(adminName || 'Administrator')}</Text>
           </View>
         </Pressable>
 
@@ -189,8 +274,9 @@ export default function TopBar() {
             <Pressable style={styles.backdrop} onPress={() => setMenuOpen(false)} />
             <View style={styles.dropdown}>
               <View style={styles.dropdownHeader}>
-                <Text style={styles.dropdownHeaderName}>{adminName}</Text>
-                <Text style={styles.dropdownHeaderRole}>Super Admin Console</Text>
+                <Text style={styles.dropdownHeaderName}>{adminName || 'Administrator'}</Text>
+                {adminEmail ? <Text style={styles.dropdownHeaderEmail}>{adminEmail}</Text> : null}
+                <Text style={styles.dropdownHeaderRole}>{adminRole} Console</Text>
               </View>
 
               <View style={styles.dropdownDivider} />
@@ -273,12 +359,13 @@ export default function TopBar() {
                 {/* Admin info banner */}
                 <View style={styles.avatarPreviewRow}>
                   <View style={styles.largeAvatar}>
-                    <Text style={styles.largeAvatarText}>{getInitials(adminName)}</Text>
+                    <Text style={styles.largeAvatarText}>{getInitials(adminName || 'Administrator')}</Text>
                   </View>
                   <View style={{ gap: 4 }}>
-                    <Text style={styles.avatarNameText}>{adminName}</Text>
+                    <Text style={styles.avatarNameText}>{adminName || 'Administrator'}</Text>
+                    {adminEmail ? <Text style={styles.avatarEmailText}>{adminEmail}</Text> : null}
                     <View style={styles.badgePill}>
-                      <Text style={styles.badgePillText}>⚡ Super Admin</Text>
+                      <Text style={styles.badgePillText}>⚡ {adminRole}</Text>
                     </View>
                   </View>
                 </View>
@@ -423,31 +510,8 @@ const styles = StyleSheet.create({
     zIndex: 100,
   },
 
-  searchBox: {
-    width: 240,
-    height: 40,
-    borderWidth: 1,
-    borderColor: '#CBD5E1',
-    borderRadius: 20,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 14,
-    backgroundColor: '#F8FAFC',
-  },
-
-  searchIcon: {
-    fontSize: 14,
-    marginRight: 8,
-  },
-
-  searchText: {
-    color: '#64748B',
-    fontSize: 13,
-  },
-
   navigation: {
     flexDirection: 'row',
-    marginLeft: 32,
     gap: 24,
     height: '100%',
     alignItems: 'center',
@@ -589,6 +653,13 @@ const styles = StyleSheet.create({
     color: '#0F172A',
   },
 
+  dropdownHeaderEmail: {
+    fontSize: 12,
+    color: '#0B5CAD',
+    fontWeight: '600',
+    marginTop: 2,
+  },
+
   dropdownHeaderRole: {
     fontSize: 12,
     color: '#64748B',
@@ -723,6 +794,12 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '800',
     color: '#0F172A',
+  },
+
+  avatarEmailText: {
+    fontSize: 12,
+    color: '#64748B',
+    fontWeight: '500',
   },
 
   badgePill: {

@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   View,
   Text,
@@ -42,9 +42,10 @@ const getAuthErrorMessage = (error) => {
   }
 };
 
-export default function SignupScreen({ navigation }) {
+export default function SignupScreen({ navigation, route }) {
   const { width } = useWindowDimensions();
   const isWide = width >= 860;
+  const returnScreen = route?.params?.returnScreen;
 
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
@@ -58,6 +59,19 @@ export default function SignupScreen({ navigation }) {
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [focusedField, setFocusedField] = useState(null);
+
+  // If already logged in, redirect back to returnScreen or previous screen
+  useEffect(() => {
+    if (auth.currentUser) {
+      if (returnScreen && returnScreen !== "Signup") {
+        navigation?.navigate(returnScreen);
+      } else if (navigation?.canGoBack && navigation.canGoBack()) {
+        navigation.goBack();
+      } else {
+        navigation?.navigate("Home");
+      }
+    }
+  }, []);
 
   // Mascot covers eyes when ANY password eye toggle is ON (password exposed)
   const isPasswordVisible = showPassword || showConfirmPassword;
@@ -437,12 +451,7 @@ export default function SignupScreen({ navigation }) {
               {/* Form Fields: Row 3 - Password & Confirm Password */}
               <View style={isWide ? styles.fieldRow : styles.fieldColumn}>
                 <View style={isWide ? styles.fieldHalf : styles.fieldFull}>
-                  <View style={styles.passwordLabelRow}>
-                    <Text style={styles.fieldLabel}>PASSWORD</Text>
-                    {showPassword ? (
-                      <Text style={styles.bearHintText}>🙈 Mascot eyes covered</Text>
-                    ) : null}
-                  </View>
+                  <Text style={styles.fieldLabel}>PASSWORD</Text>
                   <View
                     style={[
                       styles.inputWrapper,
@@ -480,7 +489,7 @@ export default function SignupScreen({ navigation }) {
                       activeOpacity={0.7}
                     >
                       <Ionicons
-                        name={showPassword ? "eye-off-outline" : "eye-outline"}
+                        name={showPassword ? "eye-outline" : "eye-off-outline"}
                         size={18}
                         color={showPassword ? "#0B5CAD" : "#64748B"}
                       />
@@ -489,12 +498,7 @@ export default function SignupScreen({ navigation }) {
                 </View>
 
                 <View style={isWide ? styles.fieldHalf : styles.fieldFull}>
-                  <View style={styles.passwordLabelRow}>
-                    <Text style={styles.fieldLabel}>CONFIRM PASSWORD</Text>
-                    {showConfirmPassword ? (
-                      <Text style={styles.bearHintText}>🙈 Mascot eyes covered</Text>
-                    ) : null}
-                  </View>
+                  <Text style={styles.fieldLabel}>CONFIRM PASSWORD</Text>
                   <View
                     style={[
                       styles.inputWrapper,
@@ -534,7 +538,7 @@ export default function SignupScreen({ navigation }) {
                       activeOpacity={0.7}
                     >
                       <Ionicons
-                        name={showConfirmPassword ? "eye-off-outline" : "eye-outline"}
+                        name={showConfirmPassword ? "eye-outline" : "eye-off-outline"}
                         size={18}
                         color={showConfirmPassword ? "#0B5CAD" : "#64748B"}
                       />

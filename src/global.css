@@ -7,18 +7,34 @@
   --font-serif: Georgia, 'Times New Roman', serif;
 }
 
+html {
+  scroll-behavior: smooth !important;
+}
+
 html, body {
   margin: 0;
   padding: 0;
   width: 100%;
   min-height: 100%;
   overflow-x: hidden !important;
-  scroll-behavior: smooth;
+  scroll-behavior: smooth !important;
+  -webkit-overflow-scrolling: touch;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   background-color: #081B2E;
   font-family: var(--font-display);
   -webkit-tap-highlight-color: transparent;
+}
+
+/* React Native Web ScrollView and scroll containers smooth scrolling */
+[data-focusable="true"],
+[tabindex],
+div[style*="overflow-y: auto"],
+div[style*="overflow-y: scroll"],
+div[style*="overflow: auto"],
+div[style*="overflow: scroll"] {
+  scroll-behavior: smooth !important;
+  -webkit-overflow-scrolling: touch !important;
 }
 
 /* Fix mobile responsive viewports and container widths */

@@ -1,4 +1,4 @@
-import React, { useState, useRef } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import {
   View,
   Text,
@@ -45,9 +45,10 @@ const getAuthErrorMessage = (error) => {
   }
 };
 
-export default function LoginScreen({ navigation }) {
+export default function LoginScreen({ navigation, route }) {
   const { width } = useWindowDimensions();
   const isWide = width >= 860;
+  const returnScreen = route?.params?.returnScreen;
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -58,6 +59,19 @@ export default function LoginScreen({ navigation }) {
   const [focusedField, setFocusedField] = useState(null);
 
   const passwordInputRef = useRef(null);
+
+  // If already logged in, redirect back to returnScreen or previous screen
+  useEffect(() => {
+    if (auth.currentUser) {
+      if (returnScreen && returnScreen !== "Login") {
+        navigation?.navigate(returnScreen);
+      } else if (navigation?.canGoBack && navigation.canGoBack()) {
+        navigation.goBack();
+      } else {
+        navigation?.navigate("Home");
+      }
+    }
+  }, []);
 
   const handleSignIn = async () => {
     const cleanEmail = email.trim().toLowerCase();
@@ -115,7 +129,13 @@ export default function LoginScreen({ navigation }) {
       }
 
       setLoading(false);
-      navigation?.navigate("Home");
+      if (returnScreen && returnScreen !== "Login") {
+        navigation?.navigate(returnScreen);
+      } else if (navigation?.canGoBack && navigation.canGoBack()) {
+        navigation.goBack();
+      } else {
+        navigation?.navigate("Home");
+      }
     } catch (error) {
       setLoading(false);
       setErrorMessage(getAuthErrorMessage(error));
@@ -271,12 +291,7 @@ export default function LoginScreen({ navigation }) {
 
               {/* Password Field */}
               <View style={styles.inputGroup}>
-                <View style={styles.passwordLabelRow}>
-                  <Text style={styles.inputLabel}>PASSWORD</Text>
-                  {showPassword ? (
-                    <Text style={styles.bearHintText}>🙈 Mascot is covering eyes!</Text>
-                  ) : null}
-                </View>
+                <Text style={styles.inputLabel}>PASSWORD</Text>
                 <View
                   style={[
                     styles.inputWrapper,
@@ -317,7 +332,7 @@ export default function LoginScreen({ navigation }) {
                     activeOpacity={0.7}
                   >
                     <Ionicons
-                      name={showPassword ? "eye-off-outline" : "eye-outline"}
+                      name={showPassword ? "eye-outline" : "eye-off-outline"}
                       size={19}
                       color={showPassword ? "#0B5CAD" : "#64748B"}
                     />
@@ -369,7 +384,7 @@ export default function LoginScreen({ navigation }) {
               {/* Sign Up Link */}
               <View style={styles.bottomRow}>
                 <Text style={styles.bottomText}>Don&apos;t have an account? </Text>
-                <TouchableOpacity onPress={() => navigation?.navigate("Signup")}>
+                <TouchableOpacity onPress={() => navigation?.navigate("Signup", { returnScreen })}>
                   <Text style={styles.linkBold}>Create Account</Text>
                 </TouchableOpacity>
               </View>

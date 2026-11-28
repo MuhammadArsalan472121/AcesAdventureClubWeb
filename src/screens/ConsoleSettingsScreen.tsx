@@ -16,6 +16,7 @@ import {
 import Sidebar from '../components/Sidebar';
 import TopBar from '../components/TopBar';
 import { resolveAsset, useData } from '../context/DataContext';
+import { pickImageFromDevice, uploadImageToFirebaseStorage } from '../utils/imageUpload';
 
 const PRESET_GUIDE_IMAGES = [
   { key: 'guide1.jpg', label: 'Guide 1 (Marcus)' },
@@ -24,7 +25,7 @@ const PRESET_GUIDE_IMAGES = [
   { key: 'guide4.jpg', label: 'Guide 4 (Sofia)' },
 ];
 
-export default function ConsoleSettingsScreen() {
+export default function ConsoleSettingsScreen({ route }: any) {
   const {
     homeContent,
     aboutContent,
@@ -52,7 +53,23 @@ export default function ConsoleSettingsScreen() {
     resetToDefaults,
   } = useData() as any;
 
-  const [activeTab, setActiveTab] = useState<'home' | 'about' | 'guides' | 'contact' | 'social' | 'tripPresets' | 'onboarding' | 'inquiries' | 'system'>('home');
+  const initialTab = route?.params?.tab || 'home';
+  const [activeTab, setActiveTab] = useState<'home' | 'about' | 'guides' | 'contact' | 'social' | 'tripPresets' | 'onboarding' | 'inquiries' | 'system'>(initialTab);
+
+  useEffect(() => {
+    if (route?.params?.tab) {
+      setActiveTab(route.params.tab);
+    }
+  }, [route?.params?.tab]);
+
+  useEffect(() => {
+    if (aboutContent) {
+      setAboutForm((prev: any) => ({
+        ...prev,
+        ...aboutContent,
+      }));
+    }
+  }, [aboutContent]);
 
   const [adminCatInput, setAdminCatInput] = useState('');
   const [adminBadgeInput, setAdminBadgeInput] = useState('');
@@ -211,7 +228,7 @@ export default function ConsoleSettingsScreen() {
   return (
     <View style={styles.container}>
       <View style={styles.sidebar}>
-        <Sidebar activeScreen="Settings" />
+        <Sidebar activeScreen={activeTab === 'about' ? 'About CMS' : 'Settings'} />
       </View>
 
       <View style={styles.main}>
@@ -376,6 +393,167 @@ export default function ConsoleSettingsScreen() {
                   />
                 </View>
 
+                <View style={styles.divider} />
+
+                {/* Home Page Adventure Categories & Assigned Trips */}
+                <Text style={styles.subSectionTitle}>3. "Choose Your Adventure" Categories & Assigned Trips</Text>
+                <Text style={{ fontSize: 13, color: '#64748B', marginBottom: 16 }}>
+                  Manage the four adventure categories on the home page: customize category cover images and assign/unassign trips to each category.
+                </Text>
+
+                {(() => {
+                  const defaultCats = [
+                    { id: 'hiking', title: 'Hiking', description: 'Explore Scenic Mountain Paths And Breathtaking Landscapes.', icon: '🥾', imageKey: 'hiking.jpg', assignedTripIds: [] },
+                    { id: 'camping', title: 'Camping', description: 'Experience Peaceful Nights Under The Stars.', icon: '⛺', imageKey: 'camping.jpg', assignedTripIds: [] },
+                    { id: 'trekking', title: 'Trekking', description: 'Discover Breathtaking Mountain Journeys.', icon: '🎒', imageKey: 'trekking.jpg', assignedTripIds: [] },
+                    { id: 'one-day-trip', title: 'One Day Trip', description: 'Quick Escapes And Perfect Single-Day Getaways.', icon: '🌅', imageKey: 'nature.jpg', assignedTripIds: [] },
+                  ];
+
+                  const categories = Array.isArray(homeForm?.adventureCategories) && homeForm.adventureCategories.length > 0
+                    ? homeForm.adventureCategories
+                    : defaultCats;
+
+                  return categories.map((cat: any, cIdx: number) => {
+                    const assignedIds = Array.isArray(cat.assignedTripIds) ? cat.assignedTripIds : [];
+                    return (
+                      <View
+                        key={cat.id || cIdx}
+                        style={{
+                          backgroundColor: '#F8FAFC',
+                          borderRadius: 14,
+                          padding: 16,
+                          marginBottom: 18,
+                          borderWidth: 1,
+                          borderColor: '#E2E8F0',
+                        }}
+                      >
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                            <Text style={{ fontSize: 20 }}>{cat.icon || '🏔️'}</Text>
+                            <Text style={{ fontSize: 16, fontWeight: '800', color: '#0F172A' }}>{cat.title}</Text>
+                          </View>
+                          <View style={{ backgroundColor: '#EFF6FF', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 }}>
+                            <Text style={{ fontSize: 11, fontWeight: '700', color: '#0B5CAD' }}>
+                              {assignedIds.length} Trips Assigned
+                            </Text>
+                          </View>
+                        </View>
+
+                        {/* Category Description & Image Row */}
+                        <View style={{ flexDirection: 'row', gap: 14, marginBottom: 14, alignItems: 'center' }}>
+                          <Image
+                            source={resolveAsset(cat.imageKey || 'hiking.jpg', 'hiking.jpg')}
+                            style={{ width: 80, height: 55, borderRadius: 8, borderWidth: 1, borderColor: '#CBD5E1' }}
+                          />
+                          <View style={{ flex: 1 }}>
+                            <TextInput
+                              style={[styles.input, { height: 36, fontSize: 12, marginBottom: 6 }]}
+                              value={cat.description || ''}
+                              onChangeText={(text) => {
+                                const updated = [...categories];
+                                updated[cIdx] = { ...updated[cIdx], description: text };
+                                setHomeForm({ ...homeForm, adventureCategories: updated });
+                              }}
+                              placeholder="Category card description..."
+                            />
+                            <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+                              <TextInput
+                                style={[styles.input, { flex: 1, height: 32, fontSize: 11 }]}
+                                value={cat.imageKey?.startsWith('data:') ? '(Uploaded Custom Image)' : (cat.imageKey || '')}
+                                onChangeText={(text) => {
+                                  const updated = [...categories];
+                                  updated[cIdx] = { ...updated[cIdx], imageKey: text };
+                                  setHomeForm({ ...homeForm, adventureCategories: updated });
+                                }}
+                                placeholder="Image key or URL"
+                              />
+                              <TouchableOpacity
+                                style={{
+                                  flexDirection: 'row',
+                                  alignItems: 'center',
+                                  backgroundColor: '#0B5CAD',
+                                  paddingHorizontal: 10,
+                                  paddingVertical: 6,
+                                  borderRadius: 14,
+                                }}
+                                onPress={async () => {
+                                  try {
+                                    const res = await pickImageFromDevice({ maxDimension: 1200, quality: 75 });
+                                    if (res && res.dataUrl) {
+                                      const downloadUrl = await uploadImageToFirebaseStorage(res.dataUrl, 'categories');
+                                      const finalUrl = downloadUrl || res.dataUrl;
+                                      const updated = [...categories];
+                                      updated[cIdx] = { ...updated[cIdx], imageKey: finalUrl };
+                                      setHomeForm({ ...homeForm, adventureCategories: updated });
+                                    }
+                                  } catch (e) {
+                                    console.warn('Error uploading category image:', e);
+                                  }
+                                }}
+                              >
+                                <Ionicons name="cloud-upload-outline" size={13} color="#FFFFFF" style={{ marginRight: 4 }} />
+                                <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '700' }}>Upload Cover</Text>
+                              </TouchableOpacity>
+                            </View>
+                          </View>
+                        </View>
+
+                        {/* Assign / Unassign Trips Checkboxes */}
+                        <Text style={{ fontSize: 12, fontWeight: '700', color: '#475569', marginBottom: 8 }}>
+                          Assign Trips to this Category:
+                        </Text>
+                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                          {trips.map((trip: any) => {
+                            const isAssigned = assignedIds.includes(String(trip.id));
+                            return (
+                              <TouchableOpacity
+                                key={trip.id}
+                                style={{
+                                  flexDirection: 'row',
+                                  alignItems: 'center',
+                                  backgroundColor: isAssigned ? '#EFF6FF' : '#FFFFFF',
+                                  borderColor: isAssigned ? '#0088FF' : '#CBD5E1',
+                                  borderWidth: 1.5,
+                                  paddingHorizontal: 12,
+                                  paddingVertical: 7,
+                                  borderRadius: 20,
+                                  cursor: 'pointer',
+                                }}
+                                onPress={() => {
+                                  const updated = [...categories];
+                                  const curAssigned = [...assignedIds];
+                                  const tripIdStr = String(trip.id);
+                                  const nextAssigned = curAssigned.includes(tripIdStr)
+                                    ? curAssigned.filter((id) => id !== tripIdStr)
+                                    : [...curAssigned, tripIdStr];
+                                  updated[cIdx] = { ...updated[cIdx], assignedTripIds: nextAssigned };
+                                  setHomeForm({ ...homeForm, adventureCategories: updated });
+                                }}
+                              >
+                                <Ionicons
+                                  name={isAssigned ? 'checkbox' : 'square-outline'}
+                                  size={15}
+                                  color={isAssigned ? '#0088FF' : '#94A3B8'}
+                                  style={{ marginRight: 6 }}
+                                />
+                                <Text
+                                  style={{
+                                    fontSize: 12,
+                                    fontWeight: isAssigned ? '700' : '500',
+                                    color: isAssigned ? '#0B5CAD' : '#334155',
+                                  }}
+                                >
+                                  {trip.title}
+                                </Text>
+                              </TouchableOpacity>
+                            );
+                          })}
+                        </View>
+                      </View>
+                    );
+                  });
+                })()}
+
                 <TouchableOpacity style={styles.saveSubmitBtn} onPress={handleSaveHome}>
                   <Text style={styles.saveSubmitBtnText}>Publish Home Page Updates</Text>
                 </TouchableOpacity>
@@ -386,20 +564,37 @@ export default function ConsoleSettingsScreen() {
           {/* TAB 2: ABOUT PAGE CMS */}
           {activeTab === 'about' && (
             <View style={styles.sectionCard}>
-              <Text style={styles.sectionHeaderTitle}>About Page Mission & Values Editor</Text>
+              <Text style={styles.sectionHeaderTitle}>About Page Complete Content Editor</Text>
+              <Text style={{ fontSize: 13, color: '#64748B', marginTop: 4, marginBottom: 16 }}>
+                Customize all text, headlines, stats numbers, mission statements, and core principles displayed on the public About Us screen.
+              </Text>
 
               <View style={styles.fieldGrid}>
-                <View style={styles.formGroup}>
-                  <Text style={styles.label}>HERO BADGE</Text>
-                  <TextInput
-                    style={styles.input}
-                    value={aboutForm.heroBadge}
-                    onChangeText={(t) => setAboutForm({ ...aboutForm, heroBadge: t })}
-                  />
+                {/* 1. Hero Section */}
+                <Text style={styles.subSectionTitle}>1. Hero Header & Overview</Text>
+                <View style={styles.rowTwo}>
+                  <View style={[styles.formGroup, { flex: 1, marginRight: 14 }]}>
+                    <Text style={styles.label}>HERO BADGE</Text>
+                    <TextInput
+                      style={styles.input}
+                      value={aboutForm.heroBadge}
+                      onChangeText={(t) => setAboutForm({ ...aboutForm, heroBadge: t })}
+                      placeholder="e.g. • PASSION & ADVENTURE •"
+                    />
+                  </View>
+                  <View style={[styles.formGroup, { flex: 1 }]}>
+                    <Text style={styles.label}>HERO TITLE</Text>
+                    <TextInput
+                      style={styles.input}
+                      value={aboutForm.heroTitle}
+                      onChangeText={(t) => setAboutForm({ ...aboutForm, heroTitle: t })}
+                      placeholder="e.g. About Adventure Club"
+                    />
+                  </View>
                 </View>
 
                 <View style={styles.formGroup}>
-                  <Text style={styles.label}>HERO DESCRIPTION</Text>
+                  <Text style={styles.label}>HERO DESCRIPTION PARAGRAPH</Text>
                   <TextInput
                     style={[styles.input, { height: 75 }]}
                     multiline
@@ -412,7 +607,64 @@ export default function ConsoleSettingsScreen() {
 
                 <View style={styles.divider} />
 
-                <Text style={styles.subSectionTitle}>Our Mission Statement</Text>
+                {/* 2. Floating Statistics Bar */}
+                <Text style={styles.subSectionTitle}>2. Floating Statistics Numbers (Key Milestones)</Text>
+                <View style={styles.rowTwo}>
+                  <View style={[styles.formGroup, { flex: 1, marginRight: 14 }]}>
+                    <Text style={styles.label}>TOTAL EXPEDITIONS COUNT</Text>
+                    <TextInput
+                      style={styles.input}
+                      value={aboutForm.statExpeditions}
+                      onChangeText={(t) => setAboutForm({ ...aboutForm, statExpeditions: t })}
+                      placeholder="e.g. 100+"
+                    />
+                  </View>
+                  <View style={[styles.formGroup, { flex: 1 }]}>
+                    <Text style={styles.label}>TOTAL DESTINATIONS COUNT</Text>
+                    <TextInput
+                      style={styles.input}
+                      value={aboutForm.statDestinations}
+                      onChangeText={(t) => setAboutForm({ ...aboutForm, statDestinations: t })}
+                      placeholder="e.g. 50+"
+                    />
+                  </View>
+                </View>
+
+                <View style={styles.rowTwo}>
+                  <View style={[styles.formGroup, { flex: 1, marginRight: 14 }]}>
+                    <Text style={styles.label}>EXPLORERS GUIDED COUNT</Text>
+                    <TextInput
+                      style={styles.input}
+                      value={aboutForm.statExplorers}
+                      onChangeText={(t) => setAboutForm({ ...aboutForm, statExplorers: t })}
+                      placeholder="e.g. 500+"
+                    />
+                  </View>
+                  <View style={[styles.formGroup, { flex: 1 }]}>
+                    <Text style={styles.label}>EXPERT GUIDES COUNT</Text>
+                    <TextInput
+                      style={styles.input}
+                      value={aboutForm.statGuides}
+                      onChangeText={(t) => setAboutForm({ ...aboutForm, statGuides: t })}
+                      placeholder="e.g. 20+"
+                    />
+                  </View>
+                </View>
+
+                <View style={styles.divider} />
+
+                {/* 3. Mission Section */}
+                <Text style={styles.subSectionTitle}>3. Our Mission Statement & Brand Quote</Text>
+                <View style={styles.formGroup}>
+                  <Text style={styles.label}>MISSION SECTION TITLE</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={aboutForm.missionTitle || 'OUR MISSION'}
+                    onChangeText={(t) => setAboutForm({ ...aboutForm, missionTitle: t })}
+                    placeholder="e.g. OUR MISSION"
+                  />
+                </View>
+
                 <View style={styles.formGroup}>
                   <Text style={styles.label}>MISSION PARAGRAPH 1</Text>
                   <TextInput
@@ -446,8 +698,92 @@ export default function ConsoleSettingsScreen() {
                   />
                 </View>
 
-                <TouchableOpacity style={styles.saveSubmitBtn} onPress={handleSaveAbout}>
-                  <Text style={styles.saveSubmitBtnText}>Publish About Page Updates</Text>
+                <View style={styles.divider} />
+
+                {/* 4. Core Principles */}
+                <Text style={styles.subSectionTitle}>4. Core Principles (4 Brand Pillars)</Text>
+                <View style={styles.formGroup}>
+                  <Text style={styles.label}>PRINCIPLES SECTION TITLE</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={aboutForm.principlesTitle || 'CORE PRINCIPLES'}
+                    onChangeText={(t) => setAboutForm({ ...aboutForm, principlesTitle: t })}
+                    placeholder="e.g. CORE PRINCIPLES"
+                  />
+                </View>
+
+                {/* Principle 1 & 2 */}
+                <View style={styles.rowTwo}>
+                  <View style={[styles.formGroup, { flex: 1, marginRight: 14 }]}>
+                    <Text style={styles.label}>PRINCIPLE 1 TITLE</Text>
+                    <TextInput
+                      style={styles.input}
+                      value={aboutForm.principle1Title || 'ADVENTURE FIRST'}
+                      onChangeText={(t) => setAboutForm({ ...aboutForm, principle1Title: t })}
+                    />
+                    <Text style={[styles.label, { marginTop: 8 }]}>PRINCIPLE 1 DESCRIPTION</Text>
+                    <TextInput
+                      style={[styles.input, { height: 60 }]}
+                      multiline
+                      value={aboutForm.principle1Desc || ''}
+                      onChangeText={(t) => setAboutForm({ ...aboutForm, principle1Desc: t })}
+                    />
+                  </View>
+
+                  <View style={[styles.formGroup, { flex: 1 }]}>
+                    <Text style={styles.label}>PRINCIPLE 2 TITLE</Text>
+                    <TextInput
+                      style={styles.input}
+                      value={aboutForm.principle2Title || 'SAFETY ALWAYS'}
+                      onChangeText={(t) => setAboutForm({ ...aboutForm, principle2Title: t })}
+                    />
+                    <Text style={[styles.label, { marginTop: 8 }]}>PRINCIPLE 2 DESCRIPTION</Text>
+                    <TextInput
+                      style={[styles.input, { height: 60 }]}
+                      multiline
+                      value={aboutForm.principle2Desc || ''}
+                      onChangeText={(t) => setAboutForm({ ...aboutForm, principle2Desc: t })}
+                    />
+                  </View>
+                </View>
+
+                {/* Principle 3 & 4 */}
+                <View style={styles.rowTwo}>
+                  <View style={[styles.formGroup, { flex: 1, marginRight: 14 }]}>
+                    <Text style={styles.label}>PRINCIPLE 3 TITLE</Text>
+                    <TextInput
+                      style={styles.input}
+                      value={aboutForm.principle3Title || 'COMMUNITY SPIRIT'}
+                      onChangeText={(t) => setAboutForm({ ...aboutForm, principle3Title: t })}
+                    />
+                    <Text style={[styles.label, { marginTop: 8 }]}>PRINCIPLE 3 DESCRIPTION</Text>
+                    <TextInput
+                      style={[styles.input, { height: 60 }]}
+                      multiline
+                      value={aboutForm.principle3Desc || ''}
+                      onChangeText={(t) => setAboutForm({ ...aboutForm, principle3Desc: t })}
+                    />
+                  </View>
+
+                  <View style={[styles.formGroup, { flex: 1 }]}>
+                    <Text style={styles.label}>PRINCIPLE 4 TITLE</Text>
+                    <TextInput
+                      style={styles.input}
+                      value={aboutForm.principle4Title || 'RESPECT FOR NATURE'}
+                      onChangeText={(t) => setAboutForm({ ...aboutForm, principle4Title: t })}
+                    />
+                    <Text style={[styles.label, { marginTop: 8 }]}>PRINCIPLE 4 DESCRIPTION</Text>
+                    <TextInput
+                      style={[styles.input, { height: 60 }]}
+                      multiline
+                      value={aboutForm.principle4Desc || ''}
+                      onChangeText={(t) => setAboutForm({ ...aboutForm, principle4Desc: t })}
+                    />
+                  </View>
+                </View>
+
+                <TouchableOpacity style={[styles.saveSubmitBtn, { marginTop: 16 }]} onPress={handleSaveAbout}>
+                  <Text style={styles.saveSubmitBtnText}>Publish About Page Updates Live</Text>
                 </TouchableOpacity>
               </View>
             </View>

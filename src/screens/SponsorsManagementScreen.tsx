@@ -1,61 +1,75 @@
-import React, { useState } from 'react';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { useState } from 'react';
 import {
+  ActivityIndicator,
+  Image,
   Modal,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
-  View,
+  View
 } from 'react-native';
 
 import Sidebar from '../components/Sidebar';
 import TopBar from '../components/TopBar';
-import { useData } from '../context/DataContext';
+import { resolveAsset, useData } from '../context/DataContext';
+import { pickImageFromDevice, uploadImageToFirebaseStorage } from '../utils/imageUpload';
 
 export default function SponsorsManagementScreen() {
   const {
-    sponsors,
-    officialPartner,
+    sponsors = [],
     addSponsor,
     updateSponsor,
     deleteSponsor,
-    updateOfficialPartner,
-  } = useData();
+  } = useData() as any;
 
   const [modalVisible, setModalVisible] = useState(false);
-  const [partnerModalVisible, setPartnerModalVisible] = useState(false);
   const [editingSponsorId, setEditingSponsorId] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
   // Sponsor form
   const [sponsorForm, setSponsorForm] = useState({
     sponsorName: '',
     companyName: '',
+    logo: 'logo.png',
     phone: '',
     email: '',
     trips: '1',
     status: 'ACTIVE',
+    uploadedFileName: '',
+    uploadedFileSize: '',
   });
 
-  // Official Partner form
-  const [partnerForm, setPartnerForm] = useState({
-    name: officialPartner?.name || '',
-    tag1: officialPartner?.tag1 || '',
-    tag2: officialPartner?.tag2 || '',
-    description: officialPartner?.description || '',
-    imageKey: officialPartner?.imageKey || 'partnerProfile.jpg',
-  });
+  const handleUploadLogo = async () => {
+    try {
+      const res = await pickImageFromDevice();
+      if (res && res.dataUrl) {
+        setSponsorForm((prev) => ({
+          ...prev,
+          logo: res.dataUrl,
+          uploadedFileName: res.fileName || 'custom_logo.png',
+          uploadedFileSize: res.fileSize || '',
+        }));
+      }
+    } catch (e) {
+      console.warn('Error uploading logo:', e);
+    }
+  };
 
   const handleOpenAdd = () => {
     setEditingSponsorId(null);
     setSponsorForm({
       sponsorName: '',
       companyName: '',
+      logo: 'logo.png',
       phone: '',
       email: '',
       trips: '1',
       status: 'ACTIVE',
+      uploadedFileName: '',
+      uploadedFileSize: '',
     });
     setModalVisible(true);
   };
@@ -65,15 +79,18 @@ export default function SponsorsManagementScreen() {
     setSponsorForm({
       sponsorName: sponsor.sponsorName || sponsor.name || '',
       companyName: sponsor.companyName || sponsor.name || '',
+      logo: sponsor.logo || sponsor.imageKey || 'logo.png',
       phone: sponsor.phone || sponsor.contactNumber || '',
       email: sponsor.email || sponsor.contact || '',
       trips: sponsor.trips ? String(sponsor.trips) : '1',
       status: sponsor.status || 'ACTIVE',
+      uploadedFileName: (sponsor.logo && sponsor.logo.startsWith('data:')) ? 'Uploaded Custom Logo' : '',
+      uploadedFileSize: '',
     });
     setModalVisible(true);
   };
 
-  const handleSaveSponsor = () => {
+  const handleSaveSponsor = async () => {
     if (!sponsorForm.sponsorName.trim()) {
       alert('Please enter sponsor name');
       return;
@@ -82,58 +99,65 @@ export default function SponsorsManagementScreen() {
       alert('Please enter company name');
       return;
     }
-    if (!sponsorForm.phone.trim()) {
-      alert('Please enter contact number');
-      return;
-    }
     if (!sponsorForm.email.trim()) {
       alert('Please enter email address');
       return;
     }
     if (!sponsorForm.trips.trim()) {
-      alert('Please enter sponsor trips count');
+      alert('Please enter total trips count');
       return;
     }
 
-    const payload = {
-      sponsorName: sponsorForm.sponsorName.trim(),
-      companyName: sponsorForm.companyName.trim(),
-      name: sponsorForm.companyName.trim(),
-      phone: sponsorForm.phone.trim(),
-      email: sponsorForm.email.trim(),
-      contact: sponsorForm.email.trim(),
-      trips: sponsorForm.trips.trim(),
-      status: sponsorForm.status,
-    };
+    setSaving(true);
+    try {
+      let finalLogo = sponsorForm.logo.trim() || 'logo.png';
+      if (finalLogo.startsWith('data:')) {
+        try {
+          const storageUrl = await uploadImageToFirebaseStorage(finalLogo, 'sponsors');
+          if (storageUrl) {
+            finalLogo = storageUrl;
+          }
+        } catch (uploadErr) {
+          console.warn('Storage upload error for sponsor logo:', uploadErr);
+        }
+      }
 
-    if (editingSponsorId) {
-      updateSponsor(editingSponsorId, payload);
-    } else {
-      addSponsor(payload);
+      const payload = {
+        sponsorName: sponsorForm.sponsorName.trim(),
+        companyName: sponsorForm.companyName.trim(),
+        name: sponsorForm.companyName.trim(),
+        logo: finalLogo,
+        imageKey: finalLogo,
+        phone: sponsorForm.phone.trim() || '+92 340 5866007',
+        email: sponsorForm.email.trim(),
+        contact: sponsorForm.email.trim(),
+        trips: sponsorForm.trips.trim(),
+        status: sponsorForm.status || 'ACTIVE',
+      };
+
+      if (editingSponsorId) {
+        await updateSponsor(editingSponsorId, payload);
+      } else {
+        await addSponsor(payload);
+      }
+      setModalVisible(false);
+    } catch (err: any) {
+      console.warn('Error saving sponsor to Firestore:', err);
+      alert('Error saving sponsor: ' + (err?.message || err));
+    } finally {
+      setSaving(false);
     }
-    setModalVisible(false);
   };
 
-  const handleDelete = (id: string, name: string) => {
-    if (confirm(`Are you sure you want to delete "${name}" from sponsors?`)) {
-      deleteSponsor(id);
+  const handleDelete = async (id: string, name: string) => {
+    if (confirm(`Are you sure you want to remove "${name}" from sponsors?`)) {
+      try {
+        await deleteSponsor(id);
+      } catch (err: any) {
+        console.warn('Error deleting sponsor:', err);
+        alert('Error deleting sponsor: ' + (err?.message || err));
+      }
     }
-  };
-
-  const handleOpenPartnerEdit = () => {
-    setPartnerForm({
-      name: officialPartner?.name || '',
-      tag1: officialPartner?.tag1 || '',
-      tag2: officialPartner?.tag2 || '',
-      description: officialPartner?.description || '',
-      imageKey: officialPartner?.imageKey || 'partnerProfile.jpg',
-    });
-    setPartnerModalVisible(true);
-  };
-
-  const handleSavePartner = () => {
-    updateOfficialPartner(partnerForm);
-    setPartnerModalVisible(false);
   };
 
   return (
@@ -155,7 +179,7 @@ export default function SponsorsManagementScreen() {
             <View>
               <Text style={styles.title}>Sponsors & Strategic Partners</Text>
               <Text style={styles.subtitle}>
-                Manage corporate partnerships, sponsored trips count, and the official featured partner on the live website.
+                Manage corporate sponsors, company logos, trips count, and live status fetched dynamically from Firestore.
               </Text>
             </View>
 
@@ -164,63 +188,88 @@ export default function SponsorsManagementScreen() {
             </TouchableOpacity>
           </View>
 
-          {/* Official Partner Highlight Card */}
-          <View style={styles.partnerCard}>
-            <View style={styles.partnerCardHeader}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.partnerTag}>👑 CURRENT OFFICIAL FEATURED PARTNER</Text>
-                <Text style={styles.partnerName}>{officialPartner?.name}</Text>
-                <View style={styles.tagRow}>
-                  <View style={styles.tagPill}><Text style={styles.tagPillText}>{officialPartner?.tag1}</Text></View>
-                  <View style={styles.tagPill}><Text style={styles.tagPillText}>{officialPartner?.tag2}</Text></View>
-                </View>
-              </View>
-
-              <TouchableOpacity style={styles.editPartnerBtn} onPress={handleOpenPartnerEdit}>
-                <Text style={styles.editPartnerText}>✏️ Edit Partner Spotlight ➔</Text>
-              </TouchableOpacity>
-            </View>
-
-            <Text style={styles.partnerDesc} numberOfLines={3}>
-              {officialPartner?.description}
-            </Text>
-          </View>
-
           {/* Sponsors Table */}
           <View style={styles.tableContainer}>
             <View style={styles.tableHeader}>
-              <Text style={[styles.th, { flex: 1.5 }]}>SPONSOR NAME</Text>
-              <Text style={[styles.th, { flex: 1.6 }]}>COMPANY NAME</Text>
-              <Text style={[styles.th, { flex: 1.3 }]}>CONTACT NUMBER</Text>
-              <Text style={[styles.th, { flex: 1.6 }]}>EMAIL</Text>
-              <Text style={[styles.th, { flex: 1.2 }]}>SPONSORED TRIPS</Text>
-              <Text style={[styles.th, { flex: 1 }]}>STATUS</Text>
-              <Text style={[styles.th, { textAlign: 'center', width: 140, flex: 0 }]}>ACTIONS</Text>
+              <View style={styles.colSponsorName}>
+                <Text style={styles.th}>SPONSOR NAME</Text>
+              </View>
+              <View style={styles.colCompanyName}>
+                <Text style={styles.th}>COMPANY NAME</Text>
+              </View>
+              <View style={styles.colLogo}>
+                <Text style={[styles.th, { textAlign: 'center' }]}>COMPANY LOGO</Text>
+              </View>
+              <View style={styles.colTrips}>
+                <Text style={[styles.th, { textAlign: 'center' }]}>TOTAL TRIPS</Text>
+              </View>
+              <View style={styles.colEmail}>
+                <Text style={styles.th}>CONTACT EMAIL</Text>
+              </View>
+              <View style={styles.colStatus}>
+                <Text style={[styles.th, { textAlign: 'center' }]}>STATUS</Text>
+              </View>
+              <View style={styles.colActions}>
+                <Text style={[styles.th, { textAlign: 'center' }]}>ACTIONS</Text>
+              </View>
             </View>
 
-            {sponsors.map((sponsor) => {
+            {sponsors.length === 0 && (
+              <View style={{ paddingVertical: 48, alignItems: 'center', justifyContent: 'center' }}>
+                <Text style={{ fontSize: 15, color: '#94A3B8', fontWeight: '500' }}>
+                  No sponsors found. Click "Add New Sponsor" to create one.
+                </Text>
+              </View>
+            )}
+
+            {sponsors.map((sponsor: any) => {
               const displayName = sponsor.sponsorName || sponsor.name || 'Sponsor';
               const displayCompany = sponsor.companyName || sponsor.name || '-';
-              const displayPhone = sponsor.phone || (sponsor as any).contactNumber || '-';
               const displayEmail = sponsor.email || sponsor.contact || '-';
               const tripsCount = sponsor.trips || '0';
+              const logoAsset = resolveAsset(sponsor.logo || (sponsor as any).imageKey, 'logo.png');
               const initials = (displayName || displayCompany).substring(0, 2).toUpperCase();
 
               return (
                 <View style={styles.tableRow} key={sponsor.id}>
-                  <View style={[styles.td, { flex: 1.5, flexDirection: 'row', alignItems: 'center', gap: 10 }]}>
+                  {/* 1. Sponsor Name */}
+                  <View style={[styles.colSponsorName, { flexDirection: 'row', alignItems: 'center', gap: 10 }]}>
                     <View style={styles.logoCircle}>
                       <Text style={styles.logoText}>{initials}</Text>
                     </View>
                     <Text style={styles.sponsorNameText} numberOfLines={1}>{displayName}</Text>
                   </View>
 
-                  <Text style={[styles.td, { flex: 1.6, fontWeight: '600' }]} numberOfLines={1}>{displayCompany}</Text>
-                  <Text style={[styles.td, { flex: 1.3 }]} numberOfLines={1}>{displayPhone}</Text>
-                  <Text style={[styles.td, { flex: 1.6, color: '#0B5CAD' }]} numberOfLines={1}>{displayEmail}</Text>
-                  <Text style={[styles.td, { flex: 1.2, fontWeight: '700' }]}>{tripsCount} Trips</Text>
+                  {/* 2. Company Name */}
+                  <View style={styles.colCompanyName}>
+                    <Text style={styles.companyNameText} numberOfLines={1}>
+                      {displayCompany}
+                    </Text>
+                  </View>
 
-                  <View style={[styles.td, { flex: 1 }]}>
+                  {/* 3. Company Logo */}
+                  <View style={styles.colLogo}>
+                    <View style={styles.logoThumbWrapper}>
+                      <Image source={logoAsset} style={styles.logoThumb} resizeMode="contain" />
+                    </View>
+                  </View>
+
+                  {/* 4. Total Trips Count */}
+                  <View style={styles.colTrips}>
+                    <Text style={styles.tripsText}>
+                      {tripsCount} Trips
+                    </Text>
+                  </View>
+
+                  {/* 5. Contact Email */}
+                  <View style={styles.colEmail}>
+                    <Text style={styles.emailText} numberOfLines={1}>
+                      {displayEmail}
+                    </Text>
+                  </View>
+
+                  {/* 6. Status */}
+                  <View style={styles.colStatus}>
                     <Text
                       style={[
                         styles.statusTag,
@@ -233,7 +282,8 @@ export default function SponsorsManagementScreen() {
                     </Text>
                   </View>
 
-                  <View style={[styles.tdActions, { width: 140 }]}>
+                  {/* 7. Actions (Edit & Remove) */}
+                  <View style={[styles.colActions, { flexDirection: 'row', justifyContent: 'center', gap: 8 }]}>
                     <TouchableOpacity
                       style={styles.editActionBtn}
                       onPress={() => handleOpenEdit(sponsor)}
@@ -245,7 +295,7 @@ export default function SponsorsManagementScreen() {
                       style={styles.deleteActionBtn}
                       onPress={() => handleDelete(sponsor.id, displayCompany || displayName)}
                     >
-                      <Text style={styles.deleteActionText}>🗑️ Delete</Text>
+                      <Text style={styles.deleteActionText}>🗑️ Remove</Text>
                     </TouchableOpacity>
                   </View>
                 </View>
@@ -265,7 +315,7 @@ export default function SponsorsManagementScreen() {
                   {editingSponsorId ? 'Edit Sponsor Details' : 'Add New Sponsor'}
                 </Text>
                 <Text style={styles.modalSubTitle}>
-                  Manage sponsor contact information, company name, and sponsored trips.
+                  Manage corporate sponsor details, company logo, trips count, and contact email.
                 </Text>
               </View>
               <TouchableOpacity onPress={() => setModalVisible(false)} style={styles.closeBtn}>
@@ -290,7 +340,7 @@ export default function SponsorsManagementScreen() {
                   <Text style={styles.formLabel}>COMPANY NAME *</Text>
                   <TextInput
                     style={styles.formInput}
-                    placeholder="e.g. Mountain Gear Pakistan"
+                    placeholder="e.g. Moon Restaurant / Mountain Gear"
                     placeholderTextColor="#94A3B8"
                     value={sponsorForm.companyName}
                     onChangeText={(t) => setSponsorForm({ ...sponsorForm, companyName: t })}
@@ -298,20 +348,76 @@ export default function SponsorsManagementScreen() {
                 </View>
               </View>
 
+              {/* Company Logo Section with Device Upload & Preview */}
+              <View style={styles.formGroup}>
+                <Text style={styles.formLabel}>COMPANY LOGO *</Text>
+                <View style={styles.logoUploadRow}>
+                  <View style={styles.logoPreviewBox}>
+                    <Image
+                      source={resolveAsset(sponsorForm.logo, 'logo.png')}
+                      style={styles.logoPreviewImg}
+                      resizeMode="contain"
+                    />
+                  </View>
+                  <View style={{ flex: 1, marginLeft: 14 }}>
+                    <TouchableOpacity
+                      style={styles.uploadBtn}
+                      onPress={handleUploadLogo}
+                      activeOpacity={0.8}
+                    >
+                      <Ionicons name="cloud-upload-outline" size={16} color="#FFFFFF" style={{ marginRight: 6 }} />
+                      <Text style={styles.uploadBtnText}>Upload Logo from Device</Text>
+                    </TouchableOpacity>
+                    {sponsorForm.uploadedFileName ? (
+                      <Text style={styles.uploadedNameText}>
+                        ✓ {sponsorForm.uploadedFileName} {sponsorForm.uploadedFileSize ? `(${sponsorForm.uploadedFileSize})` : ''}
+                      </Text>
+                    ) : (
+                      <Text style={styles.logoHintText}>
+                        Upload PNG, JPG, or SVG logo. Transparent background recommended.
+                      </Text>
+                    )}
+                  </View>
+                </View>
+
+                {/* Optional Custom Key / URL input */}
+                <TextInput
+                  style={[styles.formInput, { marginTop: 10 }]}
+                  placeholder="Or enter logo filename or URL (e.g. logo.png)"
+                  placeholderTextColor="#94A3B8"
+                  value={sponsorForm.uploadedFileName ? '' : sponsorForm.logo}
+                  onChangeText={(t) => setSponsorForm({ ...sponsorForm, logo: t, uploadedFileName: '' })}
+                />
+              </View>
+
               <View style={styles.formRow}>
                 <View style={[styles.formGroup, { flex: 1, marginRight: 14 }]}>
-                  <Text style={styles.formLabel}>CONTACT NUMBER *</Text>
+                  <Text style={styles.formLabel}>TOTAL TRIPS COUNT *</Text>
                   <TextInput
                     style={styles.formInput}
-                    placeholder="e.g. +92 300 1234567"
+                    placeholder="e.g. 5"
+                    placeholderTextColor="#94A3B8"
+                    value={sponsorForm.trips}
+                    onChangeText={(t) => setSponsorForm({ ...sponsorForm, trips: t })}
+                    keyboardType="numeric"
+                  />
+                </View>
+
+                <View style={[styles.formGroup, { flex: 1 }]}>
+                  <Text style={styles.formLabel}>CONTACT NUMBER</Text>
+                  <TextInput
+                    style={styles.formInput}
+                    placeholder="e.g. +92 340 5866007"
                     placeholderTextColor="#94A3B8"
                     value={sponsorForm.phone}
                     onChangeText={(t) => setSponsorForm({ ...sponsorForm, phone: t })}
                   />
                 </View>
+              </View>
 
-                <View style={[styles.formGroup, { flex: 1 }]}>
-                  <Text style={styles.formLabel}>EMAIL ADDRESS *</Text>
+              <View style={styles.formRow}>
+                <View style={[styles.formGroup, { flex: 1, marginRight: 14 }]}>
+                  <Text style={styles.formLabel}>CONTACT EMAIL *</Text>
                   <TextInput
                     style={styles.formInput}
                     placeholder="contact@company.com"
@@ -320,20 +426,6 @@ export default function SponsorsManagementScreen() {
                     onChangeText={(t) => setSponsorForm({ ...sponsorForm, email: t })}
                     keyboardType="email-address"
                     autoCapitalize="none"
-                  />
-                </View>
-              </View>
-
-              <View style={styles.formRow}>
-                <View style={[styles.formGroup, { flex: 1, marginRight: 14 }]}>
-                  <Text style={styles.formLabel}>SPONSOR TRIPS COUNT *</Text>
-                  <TextInput
-                    style={styles.formInput}
-                    placeholder="e.g. 5"
-                    placeholderTextColor="#94A3B8"
-                    value={sponsorForm.trips}
-                    onChangeText={(t) => setSponsorForm({ ...sponsorForm, trips: t })}
-                    keyboardType="numeric"
                   />
                 </View>
 
@@ -368,94 +460,29 @@ export default function SponsorsManagementScreen() {
               <TouchableOpacity
                 style={styles.cancelBtn}
                 onPress={() => setModalVisible(false)}
+                disabled={saving}
               >
                 <Text style={styles.cancelBtnText}>Cancel</Text>
               </TouchableOpacity>
 
-              <TouchableOpacity style={styles.saveBtn} onPress={handleSaveSponsor}>
-                <Text style={styles.saveBtnText}>
-                  {editingSponsorId ? 'Save Changes' : 'Add Sponsor'}
-                </Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
-      </Modal>
-
-      {/* Edit Official Partner Modal */}
-      <Modal visible={partnerModalVisible} transparent animationType="fade">
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalContent}>
-            <View style={styles.modalHeader}>
-              <View>
-                <Text style={styles.modalTitle}>Edit Official Partner Spotlight</Text>
-                <Text style={styles.modalSubTitle}>
-                  Update the featured corporate partner displayed prominently on the Partners screen.
-                </Text>
-              </View>
-              <TouchableOpacity onPress={() => setPartnerModalVisible(false)} style={styles.closeBtn}>
-                <Text style={styles.closeBtnText}>✕</Text>
-              </TouchableOpacity>
-            </View>
-
-            <View style={styles.formGrid}>
-              <View style={styles.formGroup}>
-                <Text style={styles.formLabel}>PARTNER COMPANY NAME</Text>
-                <TextInput
-                  style={styles.formInput}
-                  value={partnerForm.name}
-                  onChangeText={(t) => setPartnerForm({ ...partnerForm, name: t })}
-                />
-              </View>
-
-              <View style={styles.formRow}>
-                <View style={[styles.formGroup, { flex: 1, marginRight: 14 }]}>
-                  <Text style={styles.formLabel}>BADGE TAG 1</Text>
-                  <TextInput
-                    style={styles.formInput}
-                    value={partnerForm.tag1}
-                    onChangeText={(t) => setPartnerForm({ ...partnerForm, tag1: t })}
-                  />
-                </View>
-
-                <View style={[styles.formGroup, { flex: 1 }]}>
-                  <Text style={styles.formLabel}>BADGE TAG 2</Text>
-                  <TextInput
-                    style={styles.formInput}
-                    value={partnerForm.tag2}
-                    onChangeText={(t) => setPartnerForm({ ...partnerForm, tag2: t })}
-                  />
-                </View>
-              </View>
-
-              <View style={styles.formGroup}>
-                <Text style={styles.formLabel}>PARTNER SPOTLIGHT DESCRIPTION</Text>
-                <TextInput
-                  style={[styles.formInput, { height: 100 }]}
-                  multiline
-                  numberOfLines={4}
-                  textAlignVertical="top"
-                  value={partnerForm.description}
-                  onChangeText={(t) => setPartnerForm({ ...partnerForm, description: t })}
-                />
-              </View>
-            </View>
-
-            <View style={styles.modalActions}>
               <TouchableOpacity
-                style={styles.cancelBtn}
-                onPress={() => setPartnerModalVisible(false)}
+                style={[styles.saveBtn, saving && { opacity: 0.7 }]}
+                onPress={handleSaveSponsor}
+                disabled={saving}
               >
-                <Text style={styles.cancelBtnText}>Cancel</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity style={styles.saveBtn} onPress={handleSavePartner}>
-                <Text style={styles.saveBtnText}>Update Partner Spotlight</Text>
+                {saving ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.saveBtnText}>
+                    {editingSponsorId ? 'Save Changes' : 'Add Sponsor'}
+                  </Text>
+                )}
               </TouchableOpacity>
             </View>
           </View>
         </View>
       </Modal>
+
     </View>
   );
 }
@@ -524,80 +551,6 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
 
-  partnerCard: {
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    borderRadius: 16,
-    padding: 24,
-    marginBottom: 24,
-    shadowColor: '#000',
-    shadowOpacity: 0.03,
-    shadowRadius: 10,
-  },
-
-  partnerCardHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    marginBottom: 12,
-  },
-
-  partnerTag: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: '#0B5CAD',
-    letterSpacing: 0.8,
-  },
-
-  partnerName: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: '#0F172A',
-    marginTop: 4,
-  },
-
-  tagRow: {
-    flexDirection: 'row',
-    gap: 8,
-    marginTop: 8,
-  },
-
-  tagPill: {
-    backgroundColor: '#EFF6FF',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 6,
-  },
-
-  tagPillText: {
-    fontSize: 12,
-    color: '#1D4ED8',
-    fontWeight: '700',
-  },
-
-  editPartnerBtn: {
-    backgroundColor: '#EFF6FF',
-    borderWidth: 1,
-    borderColor: '#BFDBFE',
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 8,
-  },
-
-  editPartnerText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#0B5CAD',
-  },
-
-  partnerDesc: {
-    fontSize: 14,
-    color: '#475569',
-    lineHeight: 22,
-    marginTop: 4,
-  },
-
   tableContainer: {
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
@@ -607,6 +560,7 @@ const styles = StyleSheet.create({
     shadowColor: '#000',
     shadowOpacity: 0.03,
     shadowRadius: 10,
+    minWidth: 920,
   },
 
   tableHeader: {
@@ -620,11 +574,52 @@ const styles = StyleSheet.create({
   },
 
   th: {
-    flex: 1,
     fontSize: 12,
     fontWeight: '800',
     color: '#475569',
     letterSpacing: 0.5,
+  },
+
+  colSponsorName: {
+    flex: 1.8,
+    paddingRight: 10,
+    justifyContent: 'center',
+  },
+
+  colCompanyName: {
+    flex: 1.6,
+    paddingRight: 10,
+    justifyContent: 'center',
+  },
+
+  colLogo: {
+    width: 120,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  colTrips: {
+    width: 110,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  colEmail: {
+    flex: 2,
+    paddingRight: 10,
+    justifyContent: 'center',
+  },
+
+  colStatus: {
+    width: 100,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  colActions: {
+    width: 160,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 
   tableRow: {
@@ -642,6 +637,25 @@ const styles = StyleSheet.create({
     color: '#334155',
   },
 
+  companyNameText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+
+  tripsText: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#0284C7',
+    textAlign: 'center',
+  },
+
+  emailText: {
+    fontSize: 13,
+    color: '#0B5CAD',
+    fontWeight: '500',
+  },
+
   logoCircle: {
     width: 38,
     height: 38,
@@ -655,6 +669,23 @@ const styles = StyleSheet.create({
     color: '#0284C7',
     fontSize: 13,
     fontWeight: '800',
+  },
+
+  logoThumbWrapper: {
+    width: 44,
+    height: 44,
+    borderRadius: 8,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+
+  logoThumb: {
+    width: 36,
+    height: 36,
   },
 
   sponsorNameText: {
@@ -862,5 +893,62 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '800',
     color: '#FFFFFF',
+  },
+
+  /* LOGO UPLOAD & PREVIEW STYLES */
+  logoUploadRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F8FAFC',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    padding: 12,
+  },
+
+  logoPreviewBox: {
+    width: 64,
+    height: 64,
+    borderRadius: 10,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 6,
+  },
+
+  logoPreviewImg: {
+    width: '100%',
+    height: '100%',
+  },
+
+  uploadBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    backgroundColor: '#0B5CAD',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 8,
+    marginBottom: 6,
+  },
+
+  uploadBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+
+  uploadedNameText: {
+    color: '#16A34A',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+
+  logoHintText: {
+    color: '#64748B',
+    fontSize: 11,
+    lineHeight: 16,
   },
 });

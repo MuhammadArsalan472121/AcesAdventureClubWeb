@@ -10,6 +10,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import Ionicons from '@expo/vector-icons/Ionicons';
 
 import Sidebar from '../components/Sidebar';
 import TopBar from '../components/TopBar';
@@ -33,7 +34,31 @@ const GALLERY_PRESETS = [
 ];
 
 export default function GalleryManagementScreen() {
-  const { gallery, trips = [], addGalleryItem, updateGalleryItem, deleteGalleryItem } = useData() as any;
+  const {
+    gallery,
+    trips = [],
+    featuredHubTripIds = [],
+    updateFeaturedHubTrips,
+    addGalleryItem,
+    updateGalleryItem,
+    deleteGalleryItem,
+  } = useData() as any;
+
+  const activeTrips = (trips || []).filter((t: any) => t && t.status !== 'DRAFT');
+
+  const [selectedHubSlots, setSelectedHubSlots] = useState<string[]>(() => {
+    const initial = Array.isArray(featuredHubTripIds) && featuredHubTripIds.length > 0
+      ? [...featuredHubTripIds]
+      : [];
+    while (initial.length < 3) {
+      const nextTrip = activeTrips.find((t: any) => !initial.includes(String(t.id)));
+      if (nextTrip) initial.push(String(nextTrip.id));
+      else break;
+    }
+    return initial.slice(0, 3);
+  });
+  const [selectingSlotIndex, setSelectingSlotIndex] = useState<number | null>(null);
+  const [hubSavedMsg, setHubSavedMsg] = useState(false);
 
   const [selectedCategory, setSelectedCategory] = useState('ALL');
   const [modalVisible, setModalVisible] = useState(false);
@@ -48,6 +73,19 @@ export default function GalleryManagementScreen() {
     uploadedFileName: '',
     uploadedFileSize: '',
   });
+
+  const handleSelectTripForSlot = (tripId: string) => {
+    if (selectingSlotIndex === null) return;
+    const updated = [...selectedHubSlots];
+    updated[selectingSlotIndex] = String(tripId);
+    setSelectedHubSlots(updated);
+    if (updateFeaturedHubTrips) {
+      updateFeaturedHubTrips(updated);
+    }
+    setSelectingSlotIndex(null);
+    setHubSavedMsg(true);
+    setTimeout(() => setHubSavedMsg(false), 2500);
+  };
 
   const tripTitles: string[] = Array.from(
     new Set<string>(
@@ -162,18 +200,116 @@ export default function GalleryManagementScreen() {
           contentContainerStyle={styles.content}
           showsVerticalScrollIndicator={false}
         >
-          {/* Header */}
-          <View style={styles.headerRow}>
-            <View>
+          {/* Consistent Hero Banner */}
+          <View style={styles.heroBanner}>
+            <View style={styles.heroLeft}>
+              <View style={styles.heroBadgeRow}>
+                <Text style={styles.heroBadgePill}>📸 EXPEDITION MEDIA & GALLERY</Text>
+              </View>
               <Text style={styles.title}>Visual Media & Gallery Manager</Text>
               <Text style={styles.subtitle}>
                 Upload, edit, categorize, and curate high-resolution expedition imagery shown across the public website gallery.
               </Text>
             </View>
 
-            <TouchableOpacity style={styles.addBtn} onPress={handleOpenAdd}>
-              <Text style={styles.addBtnText}>+ ADD NEW PHOTO</Text>
-            </TouchableOpacity>
+            <View style={styles.heroActionsRow}>
+              <TouchableOpacity style={styles.addBtn} onPress={handleOpenAdd}>
+                <Text style={styles.addBtnText}>+ ADD NEW PHOTO</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          {/* ================= FEATURED HUBS & SIGNATURE DESTINATIONS (TOP 3 TRIPS) ================= */}
+          <View style={styles.featuredHubsCard}>
+            <View style={styles.featuredHubsHeader}>
+              <View style={{ flex: 1, marginRight: 16 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+                  <Text style={styles.featuredHubsTitle}>🌟 Popular Hubs & Signature Destinations (Top 3)</Text>
+                  <View style={styles.liveSyncBadge}>
+                    <Text style={styles.liveSyncBadgeText}>LIVE ON WEBSITE</Text>
+                  </View>
+                </View>
+                <Text style={styles.featuredHubsDesc}>
+                  Select the 3 trips displayed on the Trips Page ("POPULAR HUBS") and Gallery Page ("SIGNATURE DESTINATIONS").
+                </Text>
+              </View>
+
+              <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
+                <TouchableOpacity
+                  style={styles.resetHubsBtn}
+                  onPress={() => {
+                    const defaultTop3 = activeTrips.slice(0, 3).map((t: any) => String(t.id));
+                    setSelectedHubSlots(defaultTop3);
+                    if (updateFeaturedHubTrips) updateFeaturedHubTrips(defaultTop3);
+                    setHubSavedMsg(true);
+                    setTimeout(() => setHubSavedMsg(false), 2500);
+                  }}
+                >
+                  <Text style={styles.resetHubsBtnText}>Auto Top 3</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[styles.saveHubsBtn, hubSavedMsg && { backgroundColor: '#16A34A' }]}
+                  onPress={() => {
+                    if (updateFeaturedHubTrips) updateFeaturedHubTrips(selectedHubSlots);
+                    setHubSavedMsg(true);
+                    setTimeout(() => setHubSavedMsg(false), 2500);
+                  }}
+                >
+                  <Text style={styles.saveHubsBtnText}>
+                    {hubSavedMsg ? '✓ Changes Saved!' : 'Save 3 Hubs'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+
+            {/* 3 Slots Grid */}
+            <View style={styles.slotsGrid}>
+              {[0, 1, 2].map((slotIndex) => {
+                const assignedTripId = selectedHubSlots[slotIndex];
+                const assignedTrip = activeTrips.find((t: any) => String(t.id) === String(assignedTripId)) || activeTrips[slotIndex];
+                return (
+                  <View key={slotIndex} style={styles.slotCard}>
+                    <View style={styles.slotTopRow}>
+                      <View style={styles.slotNumberBadge}>
+                        <Text style={styles.slotNumberText}>SLOT #{slotIndex + 1}</Text>
+                      </View>
+                      <Text style={styles.slotLocationText} numberOfLines={1}>
+                        {assignedTrip?.location || 'Pakistan'}
+                      </Text>
+                    </View>
+
+                    <View style={styles.slotBody}>
+                      <Image
+                        source={resolveAsset(assignedTrip?.imageKey || assignedTrip?.image, 'hub1.jpg')}
+                        style={styles.slotThumb}
+                        resizeMode="cover"
+                      />
+                      <View style={{ flex: 1, marginLeft: 12 }}>
+                        <Text style={styles.slotTripTitle} numberOfLines={1}>
+                          {assignedTrip?.title || 'No trip assigned'}
+                        </Text>
+                        <Text style={styles.slotTripPrice}>
+                          {assignedTrip?.price || 'PKR --'} • {assignedTrip?.duration || '--'}
+                        </Text>
+                        <Text style={styles.slotTripDifficulty}>
+                          Difficulty: {assignedTrip?.difficulty || 'Moderate'}
+                        </Text>
+                      </View>
+                    </View>
+
+                    {/* Change Button */}
+                    <TouchableOpacity
+                      style={styles.changeSlotBtn}
+                      onPress={() => setSelectingSlotIndex(slotIndex)}
+                    >
+                      <Ionicons name="swap-horizontal" size={14} color="#0B5CAD" style={{ marginRight: 6 }} />
+                      <Text style={styles.changeSlotBtnText}>Change Trip for Slot #{slotIndex + 1}</Text>
+                    </TouchableOpacity>
+                  </View>
+                );
+              })}
+            </View>
           </View>
 
           {/* Category Filter Pills */}
@@ -416,6 +552,65 @@ export default function GalleryManagementScreen() {
           </View>
         </View>
       </Modal>
+
+      {/* ================= SLOT TRIP PICKER MODAL ================= */}
+      <Modal
+        visible={selectingSlotIndex !== null}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setSelectingSlotIndex(null)}
+      >
+        <Pressable style={styles.slotModalOverlay} onPress={() => setSelectingSlotIndex(null)}>
+          <Pressable style={styles.slotModalBox} onPress={(e) => e.stopPropagation()}>
+            <View style={styles.slotModalHeader}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.slotModalTitle}>
+                  Select Trip for Slot #{selectingSlotIndex !== null ? selectingSlotIndex + 1 : 1}
+                </Text>
+                <Text style={styles.slotModalSub}>
+                  Pick an active trip to feature on Popular Hubs (Trips Page) and Signature Destinations (Gallery Page).
+                </Text>
+              </View>
+              <TouchableOpacity
+                onPress={() => setSelectingSlotIndex(null)}
+                style={styles.slotModalCloseBtn}
+              >
+                <Ionicons name="close" size={20} color="#64748B" />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView style={{ maxHeight: 420 }} showsVerticalScrollIndicator={false}>
+              {activeTrips.map((trip: any) => {
+                const isSelected = selectedHubSlots[selectingSlotIndex ?? 0] === String(trip.id);
+                return (
+                  <TouchableOpacity
+                    key={trip.id}
+                    style={[styles.tripPickerItem, isSelected && styles.activeTripPickerItem]}
+                    onPress={() => handleSelectTripForSlot(trip.id)}
+                  >
+                    <Image
+                      source={resolveAsset(trip.imageKey || trip.image, 'hub1.jpg')}
+                      style={styles.tripPickerThumb}
+                      resizeMode="cover"
+                    />
+                    <View style={{ flex: 1, marginLeft: 14 }}>
+                      <Text style={styles.tripPickerTitle}>{trip.title}</Text>
+                      <Text style={styles.tripPickerMeta}>
+                        📍 {trip.location} • 🕒 {trip.duration} • 💰 {trip.price}
+                      </Text>
+                    </View>
+                    <View style={[styles.selectTripBadge, isSelected && styles.activeSelectTripBadge]}>
+                      <Text style={[styles.selectTripBadgeText, isSelected && styles.activeSelectTripBadgeText]}>
+                        {isSelected ? '✓ Current' : 'Select'}
+                      </Text>
+                    </View>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </View>
   );
 }
@@ -453,6 +648,45 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 20,
+  },
+
+  heroBanner: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 24,
+    flexWrap: 'wrap',
+    gap: 16,
+  },
+
+  heroLeft: {
+    flex: 1,
+    minWidth: 280,
+  },
+
+  heroBadgeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 6,
+  },
+
+  heroBadgePill: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#0B5CAD',
+    backgroundColor: '#EFF6FF',
+    borderColor: '#BFDBFE',
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: 6,
+    letterSpacing: 0.5,
+  },
+
+  heroActionsRow: {
+    flexDirection: 'row',
+    gap: 10,
+    alignItems: 'center',
   },
 
   title: {
@@ -892,5 +1126,281 @@ const styles = StyleSheet.create({
     color: '#0B5CAD',
     fontWeight: '700',
     textDecorationLine: 'underline',
+  },
+
+  /* FEATURED HUBS & DESTINATIONS WIDGET */
+  featuredHubsCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 20,
+    marginBottom: 24,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    shadowColor: '#000',
+    shadowOpacity: 0.04,
+    shadowRadius: 10,
+    elevation: 2,
+  },
+
+  featuredHubsHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 12,
+    marginBottom: 16,
+  },
+
+  featuredHubsTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+
+  liveSyncBadge: {
+    backgroundColor: '#DCFCE7',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+
+  liveSyncBadgeText: {
+    color: '#16A34A',
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+  },
+
+  featuredHubsDesc: {
+    fontSize: 13,
+    color: '#64748B',
+    lineHeight: 18,
+  },
+
+  resetHubsBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 8,
+    backgroundColor: '#F1F5F9',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+
+  resetHubsBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#475569',
+  },
+
+  saveHubsBtn: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 8,
+    backgroundColor: '#0B5CAD',
+  },
+
+  saveHubsBtnText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#FFFFFF',
+  },
+
+  slotsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 16,
+  },
+
+  slotCard: {
+    flex: 1,
+    minWidth: 260,
+    backgroundColor: '#F8FAFC',
+    borderRadius: 12,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+  },
+
+  slotTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 10,
+  },
+
+  slotNumberBadge: {
+    backgroundColor: '#0F172A',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+
+  slotNumberText: {
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontWeight: '800',
+  },
+
+  slotLocationText: {
+    color: '#64748B',
+    fontSize: 11,
+    fontWeight: '600',
+  },
+
+  slotBody: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+
+  slotThumb: {
+    width: 60,
+    height: 60,
+    borderRadius: 10,
+    backgroundColor: '#E2E8F0',
+  },
+
+  slotTripTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#0F172A',
+    marginBottom: 2,
+  },
+
+  slotTripPrice: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#0B5CAD',
+    marginBottom: 2,
+  },
+
+  slotTripDifficulty: {
+    fontSize: 11,
+    color: '#64748B',
+  },
+
+  changeSlotBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 8,
+    borderRadius: 8,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#93C5FD',
+  },
+
+  changeSlotBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#0B5CAD',
+  },
+
+  /* SLOT PICKER MODAL */
+  slotModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.65)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 20,
+  },
+
+  slotModalBox: {
+    width: '100%',
+    maxWidth: 580,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 24,
+    shadowColor: '#000',
+    shadowOpacity: 0.15,
+    shadowRadius: 20,
+    elevation: 8,
+  },
+
+  slotModalHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    paddingBottom: 16,
+    marginBottom: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: '#E2E8F0',
+  },
+
+  slotModalTitle: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+
+  slotModalSub: {
+    fontSize: 12,
+    color: '#64748B',
+    marginTop: 2,
+  },
+
+  slotModalCloseBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  tripPickerItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    marginBottom: 10,
+    backgroundColor: '#FFFFFF',
+  },
+
+  activeTripPickerItem: {
+    borderColor: '#0B5CAD',
+    backgroundColor: '#EFF6FF',
+  },
+
+  tripPickerThumb: {
+    width: 52,
+    height: 52,
+    borderRadius: 8,
+    backgroundColor: '#E2E8F0',
+  },
+
+  tripPickerTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#0F172A',
+    marginBottom: 3,
+  },
+
+  tripPickerMeta: {
+    fontSize: 11,
+    color: '#64748B',
+  },
+
+  selectTripBadge: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: '#F1F5F9',
+  },
+
+  activeSelectTripBadge: {
+    backgroundColor: '#0B5CAD',
+  },
+
+  selectTripBadgeText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#475569',
+  },
+
+  activeSelectTripBadgeText: {
+    color: '#FFFFFF',
   },
 });

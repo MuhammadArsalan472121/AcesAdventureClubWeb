@@ -9,6 +9,50 @@
  * site loading speeds while preserving crisp visual quality.
  */
 
+import { ref, uploadString, uploadBytes, getDownloadURL } from "firebase/storage";
+import { storage } from "../screens/firebaseConfig";
+
+/**
+ * Uploads an image (dataUrl string or Blob/File) to Firebase Storage with a strict timeout.
+ * Falls back to returning the dataUrl if storage upload takes more than 5s or fails.
+ */
+export const uploadImageToFirebaseStorage = async (imageInput, folder = "trips") => {
+  if (!imageInput) return null;
+  const fileName = `${folder}/${Date.now()}_${Math.random().toString(36).substring(2, 9)}.jpg`;
+
+  const doUpload = async () => {
+    try {
+      const storageRef = ref(storage, fileName);
+      if (typeof imageInput === "string" && imageInput.startsWith("data:")) {
+        await uploadString(storageRef, imageInput, "data_url");
+        const downloadUrl = await getDownloadURL(storageRef);
+        console.log("[FIREBASE_STORAGE] Uploaded data_url successfully:", downloadUrl);
+        return downloadUrl;
+      } else if (imageInput instanceof Blob || (typeof File !== "undefined" && imageInput instanceof File)) {
+        await uploadBytes(storageRef, imageInput);
+        const downloadUrl = await getDownloadURL(storageRef);
+        console.log("[FIREBASE_STORAGE] Uploaded file successfully:", downloadUrl);
+        return downloadUrl;
+      }
+    } catch (err) {
+      console.warn("[FIREBASE_STORAGE] Upload error, falling back:", err?.message || err);
+      return typeof imageInput === "string" ? imageInput : null;
+    }
+    return typeof imageInput === "string" ? imageInput : null;
+  };
+
+  // Promise with 6-second timeout race so the UI never hangs indefinitely
+  return Promise.race([
+    doUpload(),
+    new Promise((resolve) =>
+      setTimeout(() => {
+        console.log("[FIREBASE_STORAGE] Timeout reached, falling back to local dataUrl");
+        resolve(typeof imageInput === "string" ? imageInput : null);
+      }, 6000)
+    ),
+  ]);
+};
+
 const PYTHON_OPTIMIZER_API = 'http://127.0.0.1:5001/api/optimize-image';
 
 /**

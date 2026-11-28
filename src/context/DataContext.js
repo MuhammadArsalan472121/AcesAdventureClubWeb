@@ -79,16 +79,9 @@ const mergeTripsLists = (firestoreTrips, baseTrips) => {
   return [...firestoreTrips, ...uniqueBase];
 };
 
-const mergeSponsorsLists = (firestoreSponsors, baseSponsors) => {
-  const firestoreIds = new Set(firestoreSponsors.map((s) => s.id));
-  const firestoreNames = new Set(firestoreSponsors.map((s) => (s.name ? s.name.toLowerCase().trim() : "")));
-
-  const uniqueBase = (baseSponsors || []).filter(
-    (b) => !firestoreIds.has(b.id) && !firestoreNames.has(b.name ? b.name.toLowerCase().trim() : "")
-  );
-
-  return [...firestoreSponsors, ...uniqueBase];
-};
+const getDeletedSponsorIds = () => [];
+const markSponsorDeleted = (_id) => {};
+const mergeSponsorsLists = (firestoreSponsors) => firestoreSponsors || [];
 
 const normalizeSponsor = (docSnap) => {
   const data = docSnap.data();
@@ -97,6 +90,8 @@ const normalizeSponsor = (docSnap) => {
     name: data.companyName || data.name || data.sponsorName || "Unnamed Sponsor",
     sponsorName: data.sponsorName || data.name || "",
     companyName: data.companyName || data.name || "",
+    logo: data.logo || data.imageKey || "",
+    imageKey: data.imageKey || data.logo || "",
     phone: data.phone || data.contactNumber || "",
     email: data.email || (data.contact && data.contact.includes("@") ? data.contact : ""),
     contact: data.email || data.contact || data.phone || "",
@@ -116,12 +111,13 @@ const seedDefaultSponsors = async (defaultSponsors) => {
   try {
     const list = defaultSponsors && defaultSponsors.length ? defaultSponsors : (DEFAULT_DATA.sponsors || []);
     for (const sponsor of list) {
-      const { id: _oldId, ...sponsorPayload } = sponsor;
-      await addDoc(collection(db, "sponsors"), {
+      const { id: sponsorId, ...sponsorPayload } = sponsor;
+      const targetId = String(sponsorId || "sponsor_" + Date.now());
+      await setDoc(doc(db, "sponsors", targetId), {
         ...sponsorPayload,
         createdAt: serverTimestamp(),
-      });
-      console.log(`[SPONSORS_FIRESTORE_DEBUG] seeded sponsor: ${sponsor.name}`);
+      }, { merge: true });
+      console.log(`[SPONSORS_FIRESTORE_DEBUG] seeded sponsor with ID [${targetId}]: ${sponsor.name}`);
     }
     console.log("[SPONSORS_FIRESTORE_DEBUG] seeding completed");
   } catch (err) {
@@ -266,6 +262,10 @@ const normalizeTrip = (docSnap) => {
     price: data.price || "PKR 0",
     rawPrice: typeof data.rawPrice === "number" ? data.rawPrice : (data.rawPrice ? Number(data.rawPrice) : 0),
     imageKey: data.imageKey || "hunza.jpg",
+    aboutImageKey: data.aboutImageKey || data.imageKey || "aboutTrip.jpg",
+    captureMoment1: data.captureMoment1 || "",
+    captureMoment2: data.captureMoment2 || "",
+    captureMoment3: data.captureMoment3 || "",
     members: data.members ? String(data.members) : "0",
     status: data.status || "UPCOMING",
     category: data.category || "Hiking",
@@ -278,6 +278,7 @@ const normalizeTrip = (docSnap) => {
     additionalServices: Array.isArray(data.additionalServices) ? data.additionalServices : [],
     includedFeatures: Array.isArray(data.includedFeatures) ? data.includedFeatures : [],
     itinerary: Array.isArray(data.itinerary) ? data.itinerary : [],
+    itineraryDays: Array.isArray(data.itineraryDays) ? data.itineraryDays : [],
     createdAt: data.createdAt || null,
   };
 };
@@ -424,56 +425,7 @@ const DEFAULT_DATA = {
     },
   ],
 
-  sponsors: [
-    {
-      id: "1",
-      sponsorName: "Tariq Malik",
-      companyName: "Mountain Gear Pakistan",
-      name: "Mountain Gear Pakistan",
-      phone: "+92 300 1234567",
-      email: "info@mountaingear.pk",
-      contact: "info@mountaingear.pk",
-      package: "Platinum",
-      trips: "8",
-      status: "ACTIVE",
-    },
-    {
-      id: "2",
-      sponsorName: "Hamza Abbasi",
-      companyName: "Adventure World",
-      name: "Adventure World",
-      phone: "+92 321 9876543",
-      email: "contact@adventureworld.com",
-      contact: "contact@adventureworld.com",
-      package: "Gold",
-      trips: "5",
-      status: "ACTIVE",
-    },
-    {
-      id: "3",
-      sponsorName: "Zainab Raza",
-      companyName: "Peak Sports",
-      name: "Peak Sports",
-      phone: "+92 333 4567890",
-      email: "hello@peaksports.pk",
-      contact: "hello@peaksports.pk",
-      package: "Silver",
-      trips: "3",
-      status: "ACTIVE",
-    },
-    {
-      id: "4",
-      sponsorName: "Faisal Qureshi",
-      companyName: "Travel Heights",
-      name: "Travel Heights",
-      phone: "+92 345 5678901",
-      email: "info@travelheights.com",
-      contact: "info@travelheights.com",
-      package: "Gold",
-      trips: "4",
-      status: "INACTIVE",
-    },
-  ],
+  sponsors: [],
 
   officialPartner: {
     name: "Mountain Gear Pakistan",
@@ -591,6 +543,40 @@ const DEFAULT_DATA = {
     statDestinationsLabel: "GLOBAL DESTINATIONS",
     statGuides: "20+",
     statGuidesLabel: "EXPERT GUIDES",
+    adventureCategories: [
+      {
+        id: "hiking",
+        title: "Hiking",
+        description: "Explore Scenic Mountain Paths And Breathtaking Landscapes.",
+        icon: "🥾",
+        imageKey: "hiking.jpg",
+        assignedTripIds: [],
+      },
+      {
+        id: "camping",
+        title: "Camping",
+        description: "Experience Peaceful Nights Under The Stars.",
+        icon: "⛺",
+        imageKey: "camping.jpg",
+        assignedTripIds: [],
+      },
+      {
+        id: "trekking",
+        title: "Trekking",
+        description: "Discover Breathtaking Mountain Journeys.",
+        icon: "🎒",
+        imageKey: "trekking.jpg",
+        assignedTripIds: [],
+      },
+      {
+        id: "one-day-trip",
+        title: "One Day Trip",
+        description: "Quick Escapes And Perfect Single-Day Getaways.",
+        icon: "🌅",
+        imageKey: "nature.jpg",
+        assignedTripIds: [],
+      },
+    ],
   },
 
   aboutContent: {
@@ -598,12 +584,25 @@ const DEFAULT_DATA = {
     heroTitle: "About Adventure\nClub",
     heroDescription:
       "Founded on the principle of absolute excellence, ACES Adventure Club curates the world's most exclusive nature expeditions. We bridge the gap between raw wilderness and luxury experiences for passionate explorers.",
+    statExpeditions: "100+",
+    statDestinations: "50+",
+    statExplorers: "500+",
+    statGuides: "20+",
     missionTitle: "OUR MISSION",
     missionP1:
       "We exist to redefine the parameters of discovery. At Aces Adventure Club, our mission is to provide more than just a path through the wilderness; we aim to foster an inner journey, one that challenges the spirit and expands the mind.",
     missionP2:
       "We believe true luxury is found in the silence of a canyon, the clarity of a mountain stream, and the warmth shared between fellow travelers under a canopy of stars. Our service remains rigorous, ensuring every destination meets our high standards for safety, authenticity, and wonder.",
     quote: '"IN EVERY WALK WITH NATURE, ONE RECEIVES FAR MORE THAN HE SEEKS."',
+    principlesTitle: "CORE PRINCIPLES",
+    principle1Title: "ADVENTURE FIRST",
+    principle1Desc: "We pursue the unknown with relentless passion and a non-stop craving for discovery.",
+    principle2Title: "SAFETY ALWAYS",
+    principle2Desc: "Our guide protocols and equipment maintain your security as our highest priority.",
+    principle3Title: "COMMUNITY SPIRIT",
+    principle3Desc: "We foster lifelong bonds among our members, creating an inclusive global brotherhood of explorers.",
+    principle4Title: "RESPECT FOR NATURE",
+    principle4Desc: "We are guardians of the wilderness, committed to strict leave-no-trace principles and conservation.",
     principles: [
       {
         id: "1",
@@ -726,6 +725,7 @@ const DEFAULT_DATA = {
     "Elite",
     "Trending",
   ],
+  featuredHubTripIds: [],
 };
 
 const STORAGE_KEY = "aces_adventure_club_v3_store";
@@ -782,6 +782,9 @@ const getInitialStore = () => {
           tripBadges: (Array.isArray(parsed.tripBadges) && parsed.tripBadges.length > 0)
             ? parsed.tripBadges
             : initial.tripBadges,
+          featuredHubTripIds: Array.isArray(parsed.featuredHubTripIds)
+            ? parsed.featuredHubTripIds
+            : (initial.featuredHubTripIds || []),
         };
       }
     } catch (e) {
@@ -794,6 +797,7 @@ const getInitialStore = () => {
 const DataContext = createContext({
   ...DEFAULT_DATA,
   tripsLoading: false,
+  updateFeaturedHubTrips: (_ids) => { },
   // Preset options CRUD
   addTripCategory: (_cat) => { },
   deleteTripCategory: (_cat) => { },
@@ -892,6 +896,9 @@ export const DataProvider = ({ children }) => {
             tripBadges: (Array.isArray(parsed.tripBadges) && parsed.tripBadges.length > 0)
               ? parsed.tripBadges
               : prev.tripBadges,
+            featuredHubTripIds: Array.isArray(parsed.featuredHubTripIds)
+              ? parsed.featuredHubTripIds
+              : (prev.featuredHubTripIds || []),
           }));
         }
       } catch (e) {
@@ -1050,7 +1057,7 @@ export const DataProvider = ({ children }) => {
         } else {
           const fetchedSponsors = snapshot.docs.map(normalizeSponsor);
           setStore((prev) => {
-            console.log(`[SPONSORS_FIRESTORE_DEBUG] DataContext store.sponsors updated with fetched length: ${fetchedSponsors.length}`);
+            console.log(`[SPONSORS_FIRESTORE_DEBUG] DataContext store.sponsors updated with length: ${fetchedSponsors.length}`);
             return {
               ...prev,
               sponsors: fetchedSponsors,
@@ -1199,6 +1206,26 @@ export const DataProvider = ({ children }) => {
           console.log("[SETTINGS_DEBUG] Firestore contact listener note:", error?.message);
         }
       );
+
+      const homeDocRef = doc(db, "settings", "home");
+      onSnapshot(
+        homeDocRef,
+        (snap) => {
+          if (snap.exists()) {
+            const data = snap.data();
+            setStore((prev) => ({
+              ...prev,
+              homeContent: {
+                ...(prev.homeContent || DEFAULT_DATA.homeContent),
+                ...data,
+              },
+            }));
+          }
+        },
+        (error) => {
+          console.log("[SETTINGS_DEBUG] Firestore home listener note:", error?.message);
+        }
+      );
     } catch (e) {
       console.log("[SETTINGS_DEBUG] Could not attach firestore settings listener:", e);
     }
@@ -1234,7 +1261,10 @@ export const DataProvider = ({ children }) => {
             return {
               id: docSnap.id,
               posterKey: data.posterKey || "galiyat-poster.jpg",
-              badge: data.badge || "🔥 FEATURED SPECIAL TRIP",
+              badge: data.badge !== undefined ? data.badge : (Array.isArray(data.badges) && data.badges[0] ? data.badges[0] : ""),
+              badges: Array.isArray(data.badges)
+                ? data.badges
+                : (data.badge ? [data.badge] : []),
               title: data.title || "AN UNFORGETTABLE TRIP TO GALIYAT!",
               subtitle: data.subtitle || "",
               description: data.description || "",
@@ -1279,7 +1309,10 @@ export const DataProvider = ({ children }) => {
     const tempId = "temp_" + Date.now();
     const payload = {
       posterKey: poster.posterKey || "galiyat-poster.jpg",
-      badge: poster.badge || "🔥 FEATURED SPECIAL TRIP",
+      badge: poster.badge !== undefined ? poster.badge : (Array.isArray(poster.badges) && poster.badges[0] ? poster.badges[0] : ""),
+      badges: Array.isArray(poster.badges)
+        ? poster.badges
+        : (poster.badge ? [poster.badge] : []),
       title: poster.title || "New Promo Tour",
       subtitle: poster.subtitle || "",
       description: poster.description || "",
@@ -1396,6 +1429,10 @@ export const DataProvider = ({ children }) => {
       price: formattedPrice,
       rawPrice: rawP,
       imageKey: trip.imageKey || "hunza.jpg",
+      aboutImageKey: trip.aboutImageKey || trip.imageKey || "aboutTrip.jpg",
+      captureMoment1: trip.captureMoment1 || "",
+      captureMoment2: trip.captureMoment2 || "",
+      captureMoment3: trip.captureMoment3 || "",
       members: trip.members ? String(trip.members) : "20",
       status: trip.status || "UPCOMING",
       category: trip.category || "Hiking",
@@ -1413,6 +1450,7 @@ export const DataProvider = ({ children }) => {
       itinerary: Array.isArray(trip.itinerary) ? trip.itinerary : [
         { day: "DAY 01", title: "Arrival & Orientation", desc: "Meet the team and check in.", imageKey: "featured1.jpg" },
       ],
+      itineraryDays: Array.isArray(trip.itineraryDays) ? trip.itineraryDays : [],
       createdAt: serverTimestamp(),
     };
 
@@ -1500,6 +1538,8 @@ export const DataProvider = ({ children }) => {
       sponsorName: sponsor.sponsorName || sponsor.name || "",
       companyName: sponsor.companyName || sponsor.name || "New Sponsor",
       name: sponsor.companyName || sponsor.name || sponsor.sponsorName || "New Sponsor",
+      logo: sponsor.logo || sponsor.imageKey || "logo.png",
+      imageKey: sponsor.imageKey || sponsor.logo || "logo.png",
       phone: sponsor.phone || sponsor.contactNumber || "",
       email: sponsor.email || sponsor.contact || "",
       contact: sponsor.email || sponsor.contact || sponsor.phone || "",
@@ -1521,6 +1561,10 @@ export const DataProvider = ({ children }) => {
       console.log("[SPONSORS_FIRESTORE_DEBUG] Attempting addDoc with payload:", payload);
       const docRef = await addDoc(collection(db, "sponsors"), payload);
       console.log("[SPONSORS_FIRESTORE_DEBUG] addSponsor success! Firestore Document ID:", docRef.id);
+      setStore((prev) => ({
+        ...prev,
+        sponsors: prev.sponsors.map((s) => (s.id === tempId ? { ...s, id: docRef.id } : s)),
+      }));
       return { id: docRef.id, ...payload };
     } catch (error) {
       console.warn("[SPONSORS_FIRESTORE_DEBUG] addSponsor error:", error?.code, error?.message);
@@ -1530,21 +1574,28 @@ export const DataProvider = ({ children }) => {
 
   const updateSponsor = async (id, updatedFields) => {
     console.log(`[SPONSORS_FIRESTORE_DEBUG] updateSponsor called for ID [${id}]:`, updatedFields);
+    const { id: _ignoreId, ...payload } = updatedFields;
+    const cleanPayload = {
+      ...payload,
+      ...(payload.status && { status: String(payload.status).toUpperCase() }),
+      ...(payload.trips !== undefined && { trips: String(payload.trips) }),
+      updatedAt: serverTimestamp(),
+    };
 
     // 1. Optimistic local update
     setStore((prev) => ({
       ...prev,
-      sponsors: prev.sponsors.map((s) => (s.id === id ? { ...s, ...updatedFields } : s)),
+      sponsors: prev.sponsors.map((s) => (s.id === id ? { ...s, ...cleanPayload } : s)),
     }));
 
-    // 2. Update in Firestore
+    // 2. Update in Firestore with setDoc merge: true
     try {
-      const sponsorDocRef = doc(db, "sponsors", id);
-      const { id: _ignoreId, ...payload } = updatedFields;
-      await updateDoc(sponsorDocRef, payload);
+      const sponsorDocRef = doc(db, "sponsors", String(id));
+      await setDoc(sponsorDocRef, cleanPayload, { merge: true });
       console.log(`[SPONSORS_FIRESTORE_DEBUG] updateSponsor success for ID [${id}]`);
     } catch (error) {
       console.warn(`[SPONSORS_FIRESTORE_DEBUG] updateSponsor error for ID [${id}]:`, error?.code, error?.message);
+      throw error;
     }
   };
 
@@ -1559,7 +1610,7 @@ export const DataProvider = ({ children }) => {
 
     // 2. Delete from Firestore
     try {
-      const sponsorDocRef = doc(db, "sponsors", id);
+      const sponsorDocRef = doc(db, "sponsors", String(id));
       await deleteDoc(sponsorDocRef);
       console.log(`[SPONSORS_FIRESTORE_DEBUG] deleteSponsor success for ID [${id}]`);
     } catch (error) {
@@ -1699,6 +1750,33 @@ export const DataProvider = ({ children }) => {
 
   const updateUser = async (id, updatedFields) => {
     console.log(`[USERS_DEBUG] updateUser called for ID [${id}]:`, updatedFields);
+
+    // Security Check: Protect Super Admin profile from non-Super Admin updates
+    const SUPER_ADMIN_UID = "dAA4wFxhnjZHLP5yQA4lwuiSKDv1";
+    const SUPER_ADMIN_EMAIL = "superadmin@acesclub.com";
+
+    const existingUser = store.users.find((u) => u.id === id);
+    const targetIsSuper =
+      id === SUPER_ADMIN_UID ||
+      (existingUser && (
+        existingUser.id === SUPER_ADMIN_UID ||
+        (existingUser.email && existingUser.email.toLowerCase().trim() === SUPER_ADMIN_EMAIL) ||
+        (existingUser.role && String(existingUser.role).toLowerCase().includes("super"))
+      )) ||
+      (updatedFields.email && updatedFields.email.toLowerCase().trim() === SUPER_ADMIN_EMAIL) ||
+      (updatedFields.role && String(updatedFields.role).toLowerCase().includes("super"));
+
+    if (targetIsSuper) {
+      const callerUid = auth.currentUser?.uid;
+      const callerEmail = auth.currentUser?.email?.toLowerCase().trim();
+      const isCallerSuperAdmin = callerUid === SUPER_ADMIN_UID || callerEmail === SUPER_ADMIN_EMAIL;
+
+      if (!isCallerSuperAdmin) {
+        console.warn(`[USERS_SECURITY] Unauthorized edit attempt on Super Admin account [${id}] by [${callerEmail || callerUid}]`);
+        throw new Error("Permission Denied: Only Super Admin can edit Super Admin accounts.");
+      }
+    }
+
     // 1. Instantly update UI state
     setStore((prev) => {
       const updatedUsers = prev.users.map((u) => (u.id === id ? { ...u, ...updatedFields } : u));
@@ -1713,6 +1791,7 @@ export const DataProvider = ({ children }) => {
       console.log(`[USERS_DEBUG] updateDoc success for ID [${id}]`);
     } catch (error) {
       console.warn(`[USERS_DEBUG] Firestore updateDoc warning for ID [${id}] (saved locally):`, error?.code, error?.message);
+      throw error;
     }
   };
 
@@ -1847,18 +1926,38 @@ export const DataProvider = ({ children }) => {
   };
 
   // CMS UPDATES
-  const updateHomeContent = (fields) => {
+  const updateHomeContent = async (fields) => {
+    const updatedHomeContent = {
+      ...(store.homeContent || DEFAULT_DATA.homeContent),
+      ...fields,
+    };
     const updated = {
       ...store,
-      homeContent: { ...store.homeContent, ...fields },
+      homeContent: updatedHomeContent,
     };
     saveStore(updated);
+
+    try {
+      const homeDocRef = doc(db, "settings", "home");
+      await setDoc(homeDocRef, updatedHomeContent, { merge: true });
+    } catch (err) {
+      console.log("[SETTINGS_DEBUG] Firestore home save note:", err?.message);
+    }
   };
 
   const updateAboutContent = (fields) => {
     const updated = {
       ...store,
       aboutContent: { ...store.aboutContent, ...fields },
+    };
+    saveStore(updated);
+  };
+
+  const updateFeaturedHubTrips = (ids) => {
+    const cleanIds = Array.isArray(ids) ? ids.slice(0, 3) : [];
+    const updated = {
+      ...store,
+      featuredHubTripIds: cleanIds,
     };
     saveStore(updated);
   };
@@ -2119,6 +2218,7 @@ export const DataProvider = ({ children }) => {
         updateContactContent,
         updateSocialLinks,
         updateOnboardingContent,
+        updateFeaturedHubTrips,
         seedTripsToFirestore: () => seedDefaultTrips(DEFAULT_DATA.trips),
         resetToDefaults,
       }}

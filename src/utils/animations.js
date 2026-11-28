@@ -200,7 +200,75 @@ export const animateModal = (target = ".gsap-modal-content") => {
   }
 };
 
+/**
+ * Initializes butter-smooth momentum scrolling and scroll-triggered animations for web
+ */
+export const initSmoothScrolling = () => {
+  if (!isMotionAllowed() || typeof window === "undefined" || typeof document === "undefined") return;
+
+  try {
+    // Add smooth scrolling to all current and future scroll containers
+    const styleEl = document.getElementById("smooth-scroll-styles");
+    if (!styleEl) {
+      const style = document.createElement("style");
+      style.id = "smooth-scroll-styles";
+      style.innerHTML = `
+        html, body, div, [data-testid*="scroll"], [class*="r-overflow"] {
+          scroll-behavior: smooth !important;
+          -webkit-overflow-scrolling: touch !important;
+        }
+        .scroll-reveal {
+          opacity: 0;
+          transform: translateY(28px);
+          transition: opacity 0.65s cubic-bezier(0.16, 1, 0.3, 1), transform 0.65s cubic-bezier(0.16, 1, 0.3, 1);
+          will-change: opacity, transform;
+        }
+        .scroll-reveal.in-view {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      `;
+      document.head.appendChild(style);
+    }
+
+    // IntersectionObserver for scroll-reveal animations as user scrolls down the page
+    if ("IntersectionObserver" in window) {
+      const observer = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            if (entry.isIntersecting) {
+              entry.target.classList.add("in-view");
+            }
+          });
+        },
+        {
+          rootMargin: "0px 0px -60px 0px",
+          threshold: 0.1,
+        }
+      );
+
+      const observeElements = () => {
+        const elements = document.querySelectorAll(
+          ".gsap-card, .gsap-section, .gsap-stat, .interactive-card, .scroll-reveal"
+        );
+        elements.forEach((el) => {
+          el.classList.add("scroll-reveal");
+          observer.observe(el);
+        });
+      };
+
+      observeElements();
+      // Re-check after dynamic content loads
+      setTimeout(observeElements, 600);
+      setTimeout(observeElements, 1500);
+    }
+  } catch (err) {
+    console.debug("[SmoothScroll] init error:", err);
+  }
+};
+
 export default {
+  initSmoothScrolling,
   animateHero,
   animateCards,
   animateStats,

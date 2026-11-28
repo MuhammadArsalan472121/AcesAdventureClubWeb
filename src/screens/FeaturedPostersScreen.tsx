@@ -25,6 +25,15 @@ const PRESET_POSTERS = [
   { key: 'featured1.jpg', label: 'K2 Base Camp' },
 ];
 
+const PREDEFINED_PROMO_BADGES = [
+  'Featured Special Trip',
+  'Limited Time Offer',
+  'Best Seller',
+  'Popular Choice',
+  'Early Bird Offer',
+  'Exclusive Deal',
+];
+
 export default function FeaturedPostersScreen() {
   const {
     featuredPosters = [],
@@ -40,9 +49,13 @@ export default function FeaturedPostersScreen() {
   const [zoomModalVisible, setZoomModalVisible] = useState(false);
   const [zoomImage, setZoomImage] = useState<string | null>(null);
 
+  const [badgeDropdownOpen, setBadgeDropdownOpen] = useState(false);
+  const [badgeSearchQuery, setBadgeSearchQuery] = useState('');
+
   const [formData, setFormData] = useState({
     posterKey: 'galiyat-poster.jpg',
-    badge: '🔥 FEATURED SPECIAL TRIP',
+    badge: 'Featured Special Trip',
+    badges: ['Featured Special Trip'] as string[],
     title: '',
     subtitle: '',
     description: '',
@@ -56,11 +69,57 @@ export default function FeaturedPostersScreen() {
     status: 'ACTIVE',
   });
 
+  const filteredBadges = PREDEFINED_PROMO_BADGES.filter((b) =>
+    b.toLowerCase().includes(badgeSearchQuery.trim().toLowerCase())
+  );
+
+  const handleToggleBadge = (badgeItem: string) => {
+    const exists = formData.badges.some(
+      (b) => b.trim().toLowerCase() === badgeItem.trim().toLowerCase()
+    );
+    if (exists) {
+      setFormData({
+        ...formData,
+        badges: formData.badges.filter(
+          (b) => b.trim().toLowerCase() !== badgeItem.trim().toLowerCase()
+        ),
+      });
+    } else {
+      setFormData({
+        ...formData,
+        badges: [...formData.badges, badgeItem],
+      });
+    }
+  };
+
+  const handleRemoveBadge = (badgeItem: string) => {
+    setFormData({
+      ...formData,
+      badges: formData.badges.filter(
+        (b) => b.trim().toLowerCase() !== badgeItem.trim().toLowerCase()
+      ),
+    });
+  };
+
+  const handleAddCustomBadge = (customText: string) => {
+    if (!customText.trim()) return;
+    const exists = formData.badges.some(
+      (b) => b.trim().toLowerCase() === customText.trim().toLowerCase()
+    );
+    if (!exists) {
+      setFormData({
+        ...formData,
+        badges: [...formData.badges, customText.trim()],
+      });
+    }
+  };
+
   const handleOpenAdd = () => {
     setEditingId(null);
     setFormData({
       posterKey: 'galiyat-poster.jpg',
-      badge: '🔥 FEATURED SPECIAL TRIP',
+      badge: 'Featured Special Trip',
+      badges: ['Featured Special Trip'],
       title: '',
       subtitle: '',
       description: '',
@@ -73,6 +132,8 @@ export default function FeaturedPostersScreen() {
       whatsappMsg: '',
       status: 'ACTIVE',
     });
+    setBadgeDropdownOpen(false);
+    setBadgeSearchQuery('');
     setModalVisible(true);
   };
 
@@ -82,9 +143,17 @@ export default function FeaturedPostersScreen() {
       ? poster.services.map((s: any) => (typeof s === 'string' ? s : s.text || s.label || '')).join(', ')
       : String(poster.services || '');
 
+    let loadedBadges: string[] = [];
+    if (Array.isArray(poster.badges) && poster.badges.length > 0) {
+      loadedBadges = [...poster.badges];
+    } else if (poster.badge) {
+      loadedBadges = [poster.badge];
+    }
+
     setFormData({
       posterKey: poster.posterKey || 'galiyat-poster.jpg',
-      badge: poster.badge || '🔥 FEATURED SPECIAL TRIP',
+      badge: poster.badge || (loadedBadges[0] || ''),
+      badges: loadedBadges,
       title: poster.title || '',
       subtitle: poster.subtitle || '',
       description: poster.description || '',
@@ -97,6 +166,8 @@ export default function FeaturedPostersScreen() {
       whatsappMsg: poster.whatsappMsg || '',
       status: poster.status || 'ACTIVE',
     });
+    setBadgeDropdownOpen(false);
+    setBadgeSearchQuery('');
     setModalVisible(true);
   };
 
@@ -111,8 +182,12 @@ export default function FeaturedPostersScreen() {
       .map((s) => s.trim())
       .filter(Boolean);
 
+    const primaryBadge = formData.badges.length > 0 ? formData.badges[0] : '';
+
     const payload = {
       ...formData,
+      badge: primaryBadge,
+      badges: formData.badges,
       services: servicesArr,
     };
 
@@ -277,9 +352,23 @@ export default function FeaturedPostersScreen() {
 
                       {/* 2. TRIP & DESTINATIONS */}
                       <View style={{ width: 340, paddingRight: 14, justifyContent: 'center' }}>
-                        <View style={styles.badgeChip}>
-                          <Text style={styles.badgeText}>{poster.badge || 'PROMO'}</Text>
-                        </View>
+                        {(() => {
+                          const badges = Array.isArray(poster.badges) && poster.badges.length > 0
+                            ? poster.badges
+                            : poster.badge
+                              ? [poster.badge]
+                              : [];
+                          if (badges.length === 0) return null;
+                          return (
+                            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 6 }}>
+                              {badges.map((bText: string, idx: number) => (
+                                <View key={idx} style={styles.badgeChip}>
+                                  <Text style={styles.badgeText}>{bText}</Text>
+                                </View>
+                              ))}
+                            </View>
+                          );
+                        })()}
                         <Text style={styles.posterTitleText} numberOfLines={1}>{poster.title}</Text>
                         <Text style={styles.posterSubtitleText} numberOfLines={2}>{poster.subtitle}</Text>
                       </View>
@@ -433,28 +522,130 @@ export default function FeaturedPostersScreen() {
                   />
                 </View>
 
-                {/* Badge & Title */}
-                <View style={styles.formRow}>
-                  <View style={[styles.formGroup, { flex: 1 }]}>
-                    <Text style={styles.formLabel}>PROMO BADGE</Text>
-                    <TextInput
-                      style={styles.formInput}
-                      placeholder="e.g. 🔥 FEATURED SPECIAL TRIP"
-                      placeholderTextColor="#94A3B8"
-                      value={formData.badge}
-                      onChangeText={(t) => setFormData({ ...formData, badge: t })}
-                    />
+                {/* Title */}
+                <View style={styles.formGroup}>
+                  <Text style={styles.formLabel}>TRIP / TOUR TITLE *</Text>
+                  <TextInput
+                    style={styles.formInput}
+                    placeholder="e.g. AN UNFORGETTABLE TRIP TO GALIYAT!"
+                    placeholderTextColor="#94A3B8"
+                    value={formData.title}
+                    onChangeText={(t) => setFormData({ ...formData, title: t })}
+                  />
+                </View>
+
+                {/* SELECT PROMO BADGES (Multi-selection searchable dropdown with removable chips) */}
+                <View style={styles.formGroup}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                    <Text style={styles.formLabel}>SELECT PROMO BADGES</Text>
+                    {formData.badges.length > 0 && (
+                      <TouchableOpacity onPress={() => setFormData({ ...formData, badges: [] })}>
+                        <Text style={styles.clearBadgesBtnText}>Clear All</Text>
+                      </TouchableOpacity>
+                    )}
                   </View>
 
-                  <View style={[styles.formGroup, { flex: 1.5 }]}>
-                    <Text style={styles.formLabel}>TRIP / TOUR TITLE *</Text>
-                    <TextInput
-                      style={styles.formInput}
-                      placeholder="e.g. AN UNFORGETTABLE TRIP TO GALIYAT!"
-                      placeholderTextColor="#94A3B8"
-                      value={formData.title}
-                      onChangeText={(t) => setFormData({ ...formData, title: t })}
-                    />
+                  {/* Selected Badges as Removable Chips */}
+                  {formData.badges.length > 0 ? (
+                    <View style={styles.selectedBadgesRow}>
+                      {formData.badges.map((badgeText) => (
+                        <View key={badgeText} style={styles.selectedBadgeChip}>
+                          <Text style={styles.selectedBadgeChipText}>{badgeText}</Text>
+                          <TouchableOpacity
+                            onPress={() => handleRemoveBadge(badgeText)}
+                            style={styles.removeBadgeChipBtn}
+                            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                          >
+                            <Text style={styles.removeBadgeChipBtnText}>✕</Text>
+                          </TouchableOpacity>
+                        </View>
+                      ))}
+                    </View>
+                  ) : (
+                    <Text style={styles.noBadgesSelectedHint}>
+                      No promo badges selected. (This poster will be shown without any badge on the website)
+                    </Text>
+                  )}
+
+                  {/* Searchable Multi-Select Dropdown Input */}
+                  <View style={styles.multiSelectSearchWrapper}>
+                    <View style={styles.multiSelectSearchRow}>
+                      <Text style={styles.searchIconSmall}>🔍</Text>
+                      <TextInput
+                        style={styles.multiSelectSearchInput}
+                        placeholder="Search promo badges (e.g. Best Seller, Limited Time, Early Bird)..."
+                        placeholderTextColor="#94A3B8"
+                        value={badgeSearchQuery}
+                        onChangeText={setBadgeSearchQuery}
+                        onFocus={() => setBadgeDropdownOpen(true)}
+                      />
+                      <TouchableOpacity
+                        style={styles.toggleDropdownBtn}
+                        onPress={() => setBadgeDropdownOpen(!badgeDropdownOpen)}
+                      >
+                        <Text style={styles.toggleDropdownBtnText}>
+                          {badgeDropdownOpen ? '▲ Close' : '▼ Choose Badges'}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+
+                    {/* Dropdown Menu List */}
+                    {badgeDropdownOpen && (
+                      <View style={styles.multiSelectDropdownMenu}>
+                        <ScrollView style={{ maxHeight: 220 }} nestedScrollEnabled showsVerticalScrollIndicator>
+                          {filteredBadges.map((badgeOption) => {
+                            const isSelected = formData.badges.some(
+                              (b) => b.trim().toLowerCase() === badgeOption.trim().toLowerCase()
+                            );
+
+                            return (
+                              <TouchableOpacity
+                                key={badgeOption}
+                                style={[
+                                  styles.badgeDropdownOption,
+                                  isSelected && styles.activeBadgeDropdownOption,
+                                ]}
+                                onPress={() => handleToggleBadge(badgeOption)}
+                              >
+                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                                  <Text style={[styles.badgeOptionCheck, isSelected && styles.activeBadgeOptionCheck]}>
+                                    {isSelected ? '☑' : '☐'}
+                                  </Text>
+                                  <Text style={[styles.badgeOptionTitle, isSelected && styles.activeBadgeOptionTitle]}>
+                                    {badgeOption}
+                                  </Text>
+                                </View>
+                                {isSelected ? (
+                                  <View style={styles.selectedTagPill}>
+                                    <Text style={styles.selectedTagPillText}>Selected ✓</Text>
+                                  </View>
+                                ) : (
+                                  <Text style={styles.clickToAddPill}>Click to select</Text>
+                                )}
+                              </TouchableOpacity>
+                            );
+                          })}
+
+                          {/* Allow custom badge if typed text doesn't match list */}
+                          {badgeSearchQuery.trim() &&
+                            !filteredBadges.some(
+                              (b) => b.toLowerCase() === badgeSearchQuery.trim().toLowerCase()
+                            ) && (
+                              <TouchableOpacity
+                                style={styles.addCustomBadgeRow}
+                                onPress={() => {
+                                  handleAddCustomBadge(badgeSearchQuery.trim());
+                                  setBadgeSearchQuery('');
+                                }}
+                              >
+                                <Text style={styles.addCustomBadgeText}>
+                                  ➕ Add "{badgeSearchQuery.trim()}" as a promo badge
+                                </Text>
+                              </TouchableOpacity>
+                            )}
+                        </ScrollView>
+                      </View>
+                    )}
                   </View>
                 </View>
 
@@ -1176,5 +1367,186 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     zIndex: 10,
+  },
+
+  /* Multi-Select Badges Styles */
+  clearBadgesBtnText: {
+    fontSize: 12,
+    color: '#DC2626',
+    fontWeight: '700',
+  },
+
+  selectedBadgesRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 10,
+    backgroundColor: '#F8FAFC',
+    padding: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+
+  selectedBadgeChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#EFF6FF',
+    borderColor: '#0B5CAD',
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    gap: 8,
+  },
+
+  selectedBadgeChipText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#0B5CAD',
+  },
+
+  removeBadgeChipBtn: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: '#DBEAFE',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  removeBadgeChipBtnText: {
+    fontSize: 10,
+    color: '#1D4ED8',
+    fontWeight: '800',
+    lineHeight: 12,
+  },
+
+  noBadgesSelectedHint: {
+    fontSize: 12,
+    color: '#94A3B8',
+    fontStyle: 'italic',
+    marginBottom: 8,
+  },
+
+  multiSelectSearchWrapper: {
+    position: 'relative',
+    zIndex: 200,
+  },
+
+  multiSelectSearchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    height: 44,
+  },
+
+  searchIconSmall: {
+    fontSize: 14,
+    marginRight: 8,
+  },
+
+  multiSelectSearchInput: {
+    flex: 1,
+    fontSize: 13,
+    color: '#0F172A',
+    height: '100%',
+  },
+
+  toggleDropdownBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 6,
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+  },
+
+  toggleDropdownBtnText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#0B5CAD',
+  },
+
+  multiSelectDropdownMenu: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    borderRadius: 10,
+    marginTop: 6,
+    shadowColor: '#000',
+    shadowOpacity: 0.08,
+    shadowRadius: 10,
+    elevation: 8,
+    zIndex: 300,
+  },
+
+  badgeDropdownOption: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+
+  activeBadgeDropdownOption: {
+    backgroundColor: '#F0F9FF',
+  },
+
+  badgeOptionCheck: {
+    fontSize: 16,
+    color: '#94A3B8',
+  },
+
+  activeBadgeOptionCheck: {
+    color: '#0B5CAD',
+    fontWeight: '800',
+  },
+
+  badgeOptionTitle: {
+    fontSize: 13,
+    color: '#334155',
+    fontWeight: '600',
+  },
+
+  activeBadgeOptionTitle: {
+    color: '#0B5CAD',
+    fontWeight: '800',
+  },
+
+  selectedTagPill: {
+    backgroundColor: '#DCFCE7',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+
+  selectedTagPillText: {
+    color: '#16A34A',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+
+  clickToAddPill: {
+    fontSize: 11,
+    color: '#94A3B8',
+  },
+
+  addCustomBadgeRow: {
+    padding: 12,
+    backgroundColor: '#EFF6FF',
+    alignItems: 'center',
+  },
+
+  addCustomBadgeText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#0B5CAD',
   },
 });

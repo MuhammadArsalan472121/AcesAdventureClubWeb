@@ -1,14 +1,22 @@
 import React from "react";
 import { View, Text, StyleSheet, Image, TouchableOpacity, Linking, Platform } from "react-native";
-import { useNavigation } from "@react-navigation/native";
+import { useNavigation, useRoute } from "@react-navigation/native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import useResponsive from "../hooks/useResponsive";
 import { useData } from "../context/DataContext";
+import { useAuth } from "../context/AuthContext";
 
 export default function Footer() {
   const navigation = useNavigation();
   const { isDesktop, isTablet } = useResponsive();
   const { contactContent, socialLinks } = useData() || {};
+  const { user } = useAuth();
+
+  let currentRouteName = "";
+  try {
+    const route = useRoute();
+    currentRouteName = route?.name || "";
+  } catch (_) {}
 
   const location = contactContent?.location || "Attock, Punjab, Pakistan";
   const phone = contactContent?.phone || "+92 312 1578099";
@@ -147,10 +155,20 @@ export default function Footer() {
             <Ionicons name="chevron-forward" size={14} color="#0B5CAD" />
             <Text style={styles.linkText}>Contact Support</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.linkRow} onPress={() => navigateTo("Login")}>
-            <Ionicons name="chevron-forward" size={14} color="#0B5CAD" />
-            <Text style={styles.linkText}>Member Login</Text>
-          </TouchableOpacity>
+          {user ? (
+            <TouchableOpacity style={styles.linkRow} onPress={() => navigateTo("Profile")}>
+              <Ionicons name="chevron-forward" size={14} color="#0B5CAD" />
+              <Text style={styles.linkText}>My Profile</Text>
+            </TouchableOpacity>
+          ) : (
+            <TouchableOpacity
+              style={styles.linkRow}
+              onPress={() => navigation.navigate("Login", { returnScreen: currentRouteName })}
+            >
+              <Ionicons name="chevron-forward" size={14} color="#0B5CAD" />
+              <Text style={styles.linkText}>Member Login</Text>
+            </TouchableOpacity>
+          )}
         </View>
 
         {/* CONTACT INFO */}

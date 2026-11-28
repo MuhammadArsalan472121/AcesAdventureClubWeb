@@ -1,7 +1,9 @@
 import React, { useEffect } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
+import { onAuthStateChanged } from 'firebase/auth';
 import { auth } from './firebaseConfig';
+import { useAuth } from '../context/AuthContext';
 
 import Sidebar from '../components/Sidebar';
 import TopBar from '../components/TopBar';
@@ -14,14 +16,28 @@ import { useData } from '../context/DataContext';
 export default function AdminDashboardScreen() {
   const navigation = useNavigation<any>();
   const { trips, users, sponsors, gallery, inquiries } = useData();
+  const { userProfile, user: currentAuthUser } = useAuth() as any;
+
+  const adminDisplayName =
+    userProfile?.fullName ||
+    currentAuthUser?.displayName ||
+    (typeof window !== 'undefined' ? localStorage.getItem('aces_club_admin_name') : null) ||
+    'Administrator';
 
   useEffect(() => {
-    if (!auth.currentUser) {
-      navigation.reset({
-        index: 0,
-        routes: [{ name: 'AdminLogin' }],
-      });
-    }
+    const unsub = onAuthStateChanged(auth, (currentUser) => {
+      if (!currentUser) {
+        const isAuthSaved =
+          typeof window !== 'undefined' && window.localStorage?.getItem('aces_admin_authenticated');
+        if (!isAuthSaved) {
+          navigation.reset({
+            index: 0,
+            routes: [{ name: 'AdminLogin' }],
+          });
+        }
+      }
+    });
+    return () => unsub();
   }, [navigation]);
 
   console.log('[ADMIN_USERS_READ_DEBUG] AdminDashboardScreen useData().users count:', users?.length, users);
@@ -43,7 +59,7 @@ export default function AdminDashboardScreen() {
       icon: '🤝',
       value: sponsors.length.toString(),
       label: 'ACTIVE SPONSORS',
-      change: `${sponsors.filter(s => s.status === 'ACTIVE').length} Verified`,
+      change: `${sponsors.filter((s: any) => s.status === 'ACTIVE').length} Verified`,
     },
     {
       icon: '📸',
@@ -69,13 +85,17 @@ export default function AdminDashboardScreen() {
           contentContainerStyle={styles.content}
           showsVerticalScrollIndicator={false}
         >
-          {/* Welcome */}
-          <View style={styles.welcomeSection}>
-            <Text style={styles.welcomeTitle}>👋 Welcome Back, Administrator</Text>
-
-            <Text style={styles.welcomeText}>
-              Aces Adventure Club Control Center. Connected to live website data, trips catalog, and real-time customer inquiries.
-            </Text>
+          {/* Consistent Hero Banner */}
+          <View style={styles.heroBanner}>
+            <View style={styles.heroLeft}>
+              <View style={styles.heroBadgeRow}>
+                <Text style={styles.heroBadgePill}>📊 CONSOLE OVERVIEW & ANALYTICS</Text>
+              </View>
+              <Text style={styles.welcomeTitle}>👋 Welcome Back, {adminDisplayName}</Text>
+              <Text style={styles.welcomeText}>
+                Aces Adventure Club Control Center. Connected to live website data, trips catalog, and real-time customer inquiries.
+              </Text>
+            </View>
           </View>
 
           {/* Statistics */}
@@ -132,6 +152,33 @@ const styles = StyleSheet.create({
     paddingTop: 28,
     paddingBottom: 60,
     minWidth: 800,
+  },
+
+  heroBanner: {
+    marginBottom: 24,
+  },
+
+  heroLeft: {
+    flex: 1,
+  },
+
+  heroBadgeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+
+  heroBadgePill: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#0B5CAD',
+    backgroundColor: '#EFF6FF',
+    borderColor: '#BFDBFE',
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: 6,
+    letterSpacing: 0.5,
   },
 
   welcomeSection: {

@@ -20,11 +20,12 @@ export default function Sidebar({
     { label: 'Featured Ads', icon: '📢', screen: 'AdminFeatured' },
     { label: 'Sponsors', icon: '🤝', screen: 'AdminSponsors' },
     { label: 'Gallery', icon: '📸', screen: 'AdminGallery' },
-    { label: 'Settings', icon: '⚙️', screen: 'AdminSettings' },
+    { label: 'About CMS', icon: '📖', screen: 'AdminSettings', params: { tab: 'about' } },
+    { label: 'Settings', icon: '⚙️', screen: 'AdminSettings', params: { tab: 'home' } },
   ];
 
-  const handleNavigation = (screenName: string) => {
-    navigation.navigate(screenName);
+  const handleNavigation = (item: any) => {
+    navigation.navigate(item.screen, item.params);
   };
 
   const handleLogout = async () => {
@@ -42,7 +43,7 @@ export default function Sidebar({
   return (
     <View style={styles.sidebar}>
       <View>
-        <Pressable style={styles.logoContainer} onPress={() => navigation.navigate('Home')}>
+        <View style={styles.logoContainer}>
           <View style={styles.logoCircle}>
             <Text style={styles.logoIcon}>◆</Text>
           </View>
@@ -51,7 +52,7 @@ export default function Sidebar({
             <Text style={styles.logoTitle}>ACES ADVENTURE</Text>
             <Text style={styles.logoSubtitle}>ADMIN CONSOLE</Text>
           </View>
-        </Pressable>
+        </View>
 
         <View style={styles.menu}>
           {menuItems.map((item) => {
@@ -60,7 +61,7 @@ export default function Sidebar({
             return (
               <Pressable
                 key={item.label}
-                onPress={() => handleNavigation(item.screen)}
+                onPress={() => handleNavigation(item)}
                 style={[
                   styles.menuItem,
                   active && styles.activeMenuItem,

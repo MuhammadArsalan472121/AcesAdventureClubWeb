@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import {
   SafeAreaView,
   StatusBar,
@@ -10,6 +10,10 @@ import {
   ImageBackground,
   TouchableOpacity,
   Dimensions,
+  Linking,
+  Platform,
+  Modal,
+  Pressable,
 } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useNavigation } from "@react-navigation/native";
@@ -23,7 +27,9 @@ const { height, width } = Dimensions.get("window");
 
 export default function PartnerScreen() {
   const navigation = useNavigation();
-  const { officialPartner, partnerBenefits, trips } = useData();
+  const { officialPartner, partnerBenefits, sponsors = [] } = useData();
+  const [selectedSponsor, setSelectedSponsor] = useState(null);
+  const activeSponsors = (sponsors || []).filter((s) => s && s.status !== "INACTIVE");
   const {
     isMobile,
     isDesktop,
@@ -32,6 +38,18 @@ export default function PartnerScreen() {
     contentMaxWidth,
     paddingHorizontal,
   } = useResponsive();
+
+  const handleOpenWhatsApp = () => {
+    const rawNumber = "+92 340 5866007";
+    const cleanNumber = rawNumber.replace(/[^0-9]/g, "");
+    const text = encodeURIComponent("Hello Aces Adventure Club! I am interested in becoming an official partner / sponsor.");
+    const url = `https://wa.me/${cleanNumber}?text=${text}`;
+    if (Platform.OS === "web" && typeof window !== "undefined") {
+      window.open(url, "_blank");
+    } else {
+      Linking.openURL(url).catch((err) => console.warn("WhatsApp open error:", err));
+    }
+  };
 
   // GSAP entrance animations on mount
   useEffect(() => {
@@ -42,8 +60,6 @@ export default function PartnerScreen() {
     }, 350);
     return () => clearTimeout(t);
   }, []);
-
-  const sponsoredTrips = trips.slice(0, 3);
 
   return (
     <SafeAreaView style={styles.container}>
@@ -73,179 +89,84 @@ export default function PartnerScreen() {
               </Text>
 
               <View style={styles.heroButtons}>
-                <TouchableOpacity style={styles.primaryButton} onPress={() => navigation.navigate("Home")}>
-                  <Text style={styles.primaryButtonText}>Visit Partner</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity style={styles.secondaryButton} onPress={() => navigation.navigate("Contact")}>
-                  <Text style={styles.secondaryButtonText}>Become a Partner</Text>
+                <TouchableOpacity
+                  style={styles.greenPartnerBtn}
+                  onPress={handleOpenWhatsApp}
+                  activeOpacity={0.85}
+                >
+                  <Ionicons name="logo-whatsapp" size={20} color="#FFFFFF" style={{ marginRight: 8 }} />
+                  <Text style={styles.greenPartnerBtnText}>Become a Partner</Text>
                 </TouchableOpacity>
               </View>
             </View>
           </View>
         </ImageBackground>
 
-        {/* ================= OFFICIAL PARTNER HIGHLIGHT (2-Column Desktop Section) ================= */}
-        <View style={[styles.partnerSectionWrapper, { backgroundColor: "#FFFFFF" }]}>
-          <View
-            style={[
-              styles.partnerSection,
-              {
-                maxWidth: contentMaxWidth,
-                width: "100%",
-                alignSelf: "center",
-                paddingHorizontal: paddingHorizontal,
-                paddingVertical: isDesktop ? 80 : 50,
-                flexDirection: isDesktop ? "row" : "column",
-                justifyContent: "space-between",
-                alignItems: "center",
-              },
-            ]}
-          >
-            {/* Left Image */}
-            <View style={{ flex: isDesktop ? 1 : undefined, width: "100%", maxWidth: isDesktop ? 580 : "100%", marginBottom: isDesktop ? 0 : 35 }}>
-              <Image source={resolveAsset(officialPartner?.imageKey, "partnerProfile.jpg")} style={styles.partnerImage} resizeMode="cover" />
-            </View>
-
-            {/* Right Text */}
-            <View style={{ flex: isDesktop ? 1.1 : undefined, maxWidth: isDesktop ? 640 : "100%", marginLeft: isDesktop ? 45 : 0 }}>
-              <Text style={styles.partnerLabel}>OFFICIAL PARTNER</Text>
-              <Text style={styles.partnerName}>{officialPartner?.name || "Mountain Gear Pakistan"}</Text>
-
-              <View style={styles.partnerTagsRow}>
-                {officialPartner?.tag1 ? (
-                  <View style={styles.tagChip}>
-                    <Text style={styles.tagChipText}>{officialPartner.tag1}</Text>
-                  </View>
-                ) : null}
-                {officialPartner?.tag2 ? (
-                  <View style={styles.tagChip}>
-                    <Text style={styles.tagChipText}>{officialPartner.tag2}</Text>
-                  </View>
-                ) : null}
+        {/* ================= SPONSORED PARTNER BRANDS (Logos, Names & Official Badges Only) ================= */}
+        <View className="gsap-partner-section" style={[styles.sponsorsShowcaseWrapper, { backgroundColor: "#F8FAFC", paddingVertical: isDesktop ? 80 : 50 }]}>
+          <View style={{ maxWidth: contentMaxWidth, width: "100%", alignSelf: "center", paddingHorizontal: paddingHorizontal }}>
+            <View style={{ alignItems: "center", marginBottom: 40 }}>
+              <View style={styles.partnerSectionBadge}>
+                <Text style={styles.partnerSectionBadgeText}>• OUR VALUED PARTNERS •</Text>
               </View>
-
-              <Text style={styles.partnerDescription}>
-                {officialPartner?.description}
+              <Text style={[styles.showcaseTitle, { fontSize: isDesktop ? 38 : 28 }]}>
+                Sponsors, Brands & Corporate Partners
+              </Text>
+              <Text style={styles.showcaseSubtitle}>
+                Proudly collaborating with visionary brands, hospitality partners, and outdoor pioneers across Pakistan.
               </Text>
             </View>
-          </View>
-        </View>
 
-        {/* ================= A VISION SHARED (Dark Navy Outer Card Container) ================= */}
-        <View style={[styles.visionSectionWrapper, { backgroundColor: "#F8FAFC", paddingVertical: isDesktop ? 60 : 30 }]}>
-          <View style={{ maxWidth: contentMaxWidth, width: "100%", alignSelf: "center", paddingHorizontal: paddingHorizontal }}>
-            <View style={styles.visionDarkCard}>
-              <View style={{ alignItems: "center", marginBottom: 35 }}>
-                <Text style={styles.visionSmallTag}>OUR VALUES</Text>
-                <Text style={styles.visionTitle}>A Vision Shared</Text>
-                <Text style={styles.visionSubtitle}>
-                  Our partnerships are built on four core pillars that define the essence of our joint endeavors.
+            {/* Grid of Company Logos and Names */}
+            {activeSponsors.length === 0 ? (
+              <View style={{ alignItems: "center", paddingVertical: 40 }}>
+                <Text style={{ fontSize: 16, color: "#64748B", fontWeight: "500" }}>
+                  No active corporate partners or sponsors currently listed.
                 </Text>
               </View>
-
-              {/* 4 Dark Feature Cards Grid */}
-              <View style={[styles.visionGrid, { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", gap: 16 }]}>
-                <View style={[styles.visionCardItem, { width: isDesktop ? "23.5%" : isTablet ? "48%" : "100%", marginBottom: isDesktop ? 0 : 16 }]}>
-                  <View style={styles.visionIconCircle}>
-                    <Ionicons name="leaf-outline" size={24} color="#0B5CAD" />
-                  </View>
-                  <Text style={styles.visionCardTitle}>Support Eco Tourism</Text>
-                  <Text style={styles.visionCardDesc}>
-                    Promoting sustainable practices to preserve Pakistan's pristine wilderness.
-                  </Text>
-                </View>
-
-                <View style={[styles.visionCardItem, { width: isDesktop ? "23.5%" : isTablet ? "48%" : "100%", marginBottom: isDesktop ? 0 : 16 }]}>
-                  <View style={styles.visionIconCircle}>
-                    <Ionicons name="shield-checkmark-outline" size={24} color="#0B5CAD" />
-                  </View>
-                  <Text style={styles.visionCardTitle}>Adventure Safety</Text>
-                  <Text style={styles.visionCardDesc}>
-                    Equipping all expeditions with tested, high-grade safety equipment.
-                  </Text>
-                </View>
-
-                <View style={[styles.visionCardItem, { width: isDesktop ? "23.5%" : isTablet ? "48%" : "100%", marginBottom: isDesktop ? 0 : 16 }]}>
-                  <View style={styles.visionIconCircle}>
-                    <Ionicons name="people-outline" size={24} color="#0B5CAD" />
-                  </View>
-                  <Text style={styles.visionCardTitle}>Local Empowerment</Text>
-                  <Text style={styles.visionCardDesc}>
-                    Creating opportunities and sustainable growth for mountain communities.
-                  </Text>
-                </View>
-
-                <View style={[styles.visionCardItem, { width: isDesktop ? "23.5%" : isTablet ? "48%" : "100%", marginBottom: isDesktop ? 0 : 16 }]}>
-                  <View style={styles.visionIconCircle}>
-                    <Ionicons name="sparkles-outline" size={24} color="#0B5CAD" />
-                  </View>
-                  <Text style={styles.visionCardTitle}>Wilderness Access</Text>
-                  <Text style={styles.visionCardDesc}>
-                    Opening doors to remote trails with responsible exploration standards.
-                  </Text>
-                </View>
-              </View>
-            </View>
-          </View>
-        </View>
-
-        {/* ================= SPONSORED EXPEDITIONS ================= */}
-        <View style={[styles.tripSectionWrapper, { backgroundColor: "#FFFFFF" }]}>
-          <View
-            style={[
-              styles.tripSection,
-              {
-                maxWidth: contentMaxWidth,
-                width: "100%",
-                alignSelf: "center",
-                paddingHorizontal: paddingHorizontal,
-                paddingVertical: isDesktop ? 80 : 50,
-              },
-            ]}
-          >
-            <Text style={styles.tripSmallTag}>FEATURED EXPEDITIONS</Text>
-            <Text style={styles.tripMainTitle}>Sponsored Expeditions</Text>
-            <Text style={styles.tripDescription}>
-              Explore handpicked expeditions proudly supported by our official brand partners.
-            </Text>
-
-            {/* 3 Destination Cards Grid */}
-            <View style={[styles.tripCardsGrid, isDesktop && { flexDirection: "row", justifyContent: "space-between", marginTop: 35 }]}>
-              {sponsoredTrips.map((item) => (
-                <TouchableOpacity
-                  key={item.id}
-                  style={[styles.tripCard, isDesktop && { width: "31.5%", marginBottom: 0 }]}
-                  onPress={() => navigation.navigate("ViewTrip", { tripId: item.id })}
-                >
-                  <ImageBackground source={resolveAsset(item.imageKey, "hub1.jpg")} style={styles.tripCardBg} imageStyle={{ borderRadius: 20 }}>
-                    <View style={styles.tripOverlay}>
-                      {item.badge ? (
-                        <View style={styles.tripBadge}>
-                          <Text style={styles.tripBadgeText}>{item.badge}</Text>
-                        </View>
-                      ) : null}
-
-                      <View style={styles.tripCardBottom}>
-                        <Text style={styles.tripName}>{item.title}</Text>
-                        <Text style={styles.tripDesc} numberOfLines={2}>{item.description}</Text>
-
-                        <View style={styles.tripBottomRow}>
-                          <View>
-                            <Text style={styles.priceLabelText}>starting from</Text>
-                            <Text style={styles.tripPriceText}>{item.price}</Text>
-                          </View>
-                          <View style={{ alignItems: "flex-end" }}>
-                            <Text style={styles.daysText}>{item.duration}</Text>
-                            <Text style={styles.viewPackageText}>view package ➔</Text>
-                          </View>
-                        </View>
+            ) : (
+              <View style={styles.sponsorGrid}>
+                {activeSponsors.map((sponsor, index) => {
+                  const companyName = sponsor.companyName || sponsor.name || "Brand Partner";
+                  const logoAsset = sponsor.logo || sponsor.imageKey || "logo.png";
+                  return (
+                    <TouchableOpacity
+                      key={sponsor.id || index}
+                      className="gsap-partner-card interactive-card"
+                      style={[
+                        styles.sponsorBrandCard,
+                        {
+                          width: isDesktop ? "23.5%" : isTablet ? "31.5%" : "48%",
+                        },
+                      ]}
+                      onPress={() => setSelectedSponsor(sponsor)}
+                      activeOpacity={0.85}
+                      accessibilityRole="button"
+                      accessibilityLabel={`View ${companyName} logo`}
+                    >
+                      <View style={styles.sponsorLogoBox}>
+                        <Image
+                          source={resolveAsset(logoAsset, "logo.png")}
+                          style={styles.sponsorLogoImg}
+                          resizeMode="contain"
+                        />
                       </View>
-                    </View>
-                  </ImageBackground>
-                </TouchableOpacity>
-              ))}
-            </View>
+
+                      {/* Official Corporate Partner Label */}
+                      <View style={styles.officialBadge}>
+                        <Ionicons name="shield-checkmark" size={12} color="#16A34A" style={{ marginRight: 4 }} />
+                        <Text style={styles.officialBadgeText}>Official Corporate Partner</Text>
+                      </View>
+
+                      {/* Company Name below the label */}
+                      <Text style={styles.sponsorBrandName} numberOfLines={2}>
+                        {companyName}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            )}
           </View>
         </View>
 
@@ -362,7 +283,12 @@ export default function PartnerScreen() {
                   </Text>
 
                   <View style={styles.ctaButtonsRow}>
-                    <TouchableOpacity style={styles.ctaSecondaryBtn} onPress={() => navigation.navigate("Contact")}>
+                    <TouchableOpacity
+                      style={styles.ctaSecondaryBtn}
+                      onPress={handleOpenWhatsApp}
+                      activeOpacity={0.85}
+                    >
+                      <Ionicons name="logo-whatsapp" size={20} color="#FFFFFF" style={{ marginRight: 8 }} />
                       <Text style={styles.ctaSecondaryText}>Partner with Us</Text>
                     </TouchableOpacity>
 
@@ -379,6 +305,48 @@ export default function PartnerScreen() {
         {/* ================= FOOTER ================= */}
         <Footer />
       </ScrollView>
+
+      {/* ================= FULL-SIZE LOGO LIGHTBOX MODAL ================= */}
+      <Modal
+        visible={!!selectedSponsor}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setSelectedSponsor(null)}
+      >
+        <Pressable style={styles.lightboxBackdrop} onPress={() => setSelectedSponsor(null)}>
+          <Pressable style={styles.lightboxBox} onPress={(e) => e && e.stopPropagation && e.stopPropagation()}>
+            <TouchableOpacity
+              style={styles.lightboxCloseBtn}
+              onPress={() => setSelectedSponsor(null)}
+              activeOpacity={0.8}
+              accessibilityLabel="Close Preview"
+            >
+              <Ionicons name="close" size={22} color="#0F172A" />
+            </TouchableOpacity>
+
+            <View style={styles.lightboxLogoContainer}>
+              <Image
+                source={resolveAsset(
+                  selectedSponsor?.logo || selectedSponsor?.imageKey,
+                  "logo.png"
+                )}
+                style={styles.lightboxLogoImg}
+                resizeMode="contain"
+              />
+            </View>
+
+            <View style={styles.lightboxInfo}>
+              <View style={styles.lightboxBadge}>
+                <Ionicons name="shield-checkmark" size={13} color="#16A34A" style={{ marginRight: 5 }} />
+                <Text style={styles.lightboxBadgeText}>OFFICIAL CORPORATE PARTNER</Text>
+              </View>
+              <Text style={styles.lightboxCompanyName}>
+                {selectedSponsor?.companyName || selectedSponsor?.name || "Official Partner"}
+              </Text>
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -438,6 +406,28 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     marginTop: 30,
     gap: 16,
+  },
+
+  greenPartnerBtn: {
+    backgroundColor: "#16A34A",
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 30,
+    paddingVertical: 14,
+    borderRadius: 28,
+    cursor: "pointer",
+    elevation: 4,
+    shadowColor: "#16A34A",
+    shadowOpacity: 0.35,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+  },
+
+  greenPartnerBtnText: {
+    color: "#FFFFFF",
+    fontSize: 15,
+    fontWeight: "700",
+    letterSpacing: 0.5,
   },
 
   primaryButton: {
@@ -522,169 +512,122 @@ const styles = StyleSheet.create({
     lineHeight: 26,
   },
 
-  /* A VISION SHARED */
-  visionSectionWrapper: {},
+  /* SPONSORS SHOWCASE GRID */
+  sponsorsShowcaseWrapper: {},
 
-  visionDarkCard: {
-    backgroundColor: "#1E293B",
-    borderRadius: 28,
-    padding: 40,
-  },
-
-  visionSmallTag: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: "#38BDF8",
-    letterSpacing: 1.5,
-    marginBottom: 6,
-  },
-
-  visionTitle: {
-    fontSize: 34,
-    fontWeight: "800",
-    color: "#FFFFFF",
-    marginBottom: 8,
-  },
-
-  visionSubtitle: {
-    fontSize: 15,
-    color: "#CBD5E1",
-    textAlign: "center",
-    maxWidth: 650,
-  },
-
-  visionGrid: {
-    flexDirection: "column",
-  },
-
-  visionCardItem: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 20,
-    padding: 24,
-    marginBottom: 16,
-  },
-
-  visionIconCircle: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
+  partnerSectionBadge: {
     backgroundColor: "#EFF6FF",
-    justifyContent: "center",
-    alignItems: "center",
-    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: "#BFDBFE",
+    paddingHorizontal: 16,
+    paddingVertical: 6,
+    borderRadius: 20,
+    marginBottom: 14,
   },
 
-  visionCardTitle: {
-    fontSize: 18,
+  partnerSectionBadgeText: {
+    color: "#0B5CAD",
+    fontSize: 12,
+    fontWeight: "800",
+    letterSpacing: 1.2,
+  },
+
+  showcaseTitle: {
     fontWeight: "800",
     color: "#0F172A",
+    textAlign: "center",
     marginBottom: 8,
   },
 
-  visionCardDesc: {
-    fontSize: 13,
-    color: "#64748B",
-    lineHeight: 20,
-  },
-
-  /* SPONSORED EXPEDITIONS */
-  tripSectionWrapper: {},
-
-  tripSection: {},
-
-  tripSmallTag: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: "#0B5CAD",
-    letterSpacing: 1.5,
-    marginBottom: 4,
-  },
-
-  tripMainTitle: {
-    fontSize: 34,
-    fontWeight: "800",
-    color: "#0F172A",
-  },
-
-  tripDescription: {
+  showcaseSubtitle: {
     fontSize: 15,
     color: "#64748B",
-    marginTop: 6,
+    textAlign: "center",
+    maxWidth: 640,
   },
 
-  tripCardsGrid: {},
-
-  tripCard: {
-    width: "100%",
-    height: 360,
-    borderRadius: 20,
-    overflow: "hidden",
-    marginBottom: 20,
-    elevation: 6,
-    cursor: "pointer",
+  sponsorGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 20,
+    justifyContent: "center",
+    marginTop: 10,
   },
 
-  tripCardBg: {
+  sponsorBrandCard: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 22,
+    padding: 24,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1.5,
+    borderColor: "#E2E8F0",
+    shadowColor: "#0F172A",
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.08,
+    shadowRadius: 14,
+    elevation: 3,
+    minHeight: 220,
+  },
+
+  sponsorLogoBox: {
+    width: 130,
+    height: 130,
+    borderRadius: 22,
+    backgroundColor: "#F8FAFC",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 16,
+    borderWidth: 1.5,
+    borderColor: "#E2E8F0",
+    padding: 12,
+  },
+
+  sponsorLogoImg: {
     width: "100%",
     height: "100%",
   },
 
-  tripOverlay: {
-    flex: 1,
-    justifyContent: "space-between",
-    padding: 20,
-    backgroundColor: "rgba(0, 0, 0, 0.45)",
-  },
-
-  tripBadge: {
-    alignSelf: "flex-start",
-    backgroundColor: "#0088FF",
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderRadius: 18,
-  },
-
-  tripBadgeText: {
-    color: "#FFFFFF",
-    fontSize: 12,
-    fontWeight: "700",
-  },
-
-  tripCardBottom: {},
-
-  tripName: {
-    color: "#FFFFFF",
-    fontSize: 26,
+  sponsorBrandName: {
+    fontSize: 16,
     fontWeight: "800",
+    color: "#0F172A",
+    textAlign: "center",
+    lineHeight: 22,
+    marginBottom: 2,
   },
 
-  tripDesc: {
-    color: "#CBD5E1",
-    fontSize: 13,
-    lineHeight: 18,
-    marginTop: 6,
-  },
-
-  tripBottomRow: {
+  officialBadge: {
     flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-end",
-    marginTop: 16,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: "rgba(255, 255, 255, 0.2)",
+    alignItems: "center",
+    backgroundColor: "#DCFCE7",
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+    marginBottom: 8,
   },
 
-  priceLabelText: {
-    color: "#94A3B8",
+  officialBadgeText: {
+    color: "#16A34A",
     fontSize: 10,
-    fontWeight: "600",
+    fontWeight: "800",
+    letterSpacing: 0.5,
   },
 
-  tripPriceText: {
-    color: "#38BDF8",
-    fontSize: 15,
-    fontWeight: "800",
+  sponsorPersonName: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: "#64748B",
+    textAlign: "center",
+    marginTop: 2,
+    marginBottom: 4,
+  },
+
+  lightboxSponsorName: {
+    fontSize: 13,
+    color: "#64748B",
+    marginTop: 2,
+    marginBottom: 6,
   },
 
   daysText: {
@@ -811,18 +754,130 @@ const styles = StyleSheet.create({
   },
 
   ctaSecondaryBtn: {
-    borderWidth: 1.5,
-    borderColor: "#FFFFFF",
-    paddingHorizontal: 30,
+    backgroundColor: "#16A34A",
+    borderWidth: 0,
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 32,
     paddingVertical: 14,
     borderRadius: 28,
-    backgroundColor: "rgba(255, 255, 255, 0.1)",
     cursor: "pointer",
+    elevation: 4,
+    shadowColor: "#16A34A",
+    shadowOpacity: 0.45,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
   },
 
   ctaSecondaryText: {
     color: "#FFFFFF",
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: "700",
+    letterSpacing: 0.5,
+  },
+
+  viewFullBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#F0F9FF",
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 12,
+    marginTop: 10,
+    borderWidth: 1,
+    borderColor: "#BAE6FD",
+  },
+
+  viewFullBadgeText: {
+    color: "#0284C7",
+    fontSize: 11,
+    fontWeight: "700",
+  },
+
+  /* LIGHTBOX MODAL */
+  lightboxBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(15, 23, 42, 0.8)",
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 24,
+  },
+
+  lightboxBox: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 24,
+    padding: 32,
+    maxWidth: 520,
+    width: "100%",
+    alignItems: "center",
+    position: "relative",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.25,
+    shadowRadius: 24,
+    elevation: 10,
+  },
+
+  lightboxCloseBtn: {
+    position: "absolute",
+    top: 16,
+    right: 16,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: "#F1F5F9",
+    alignItems: "center",
+    justifyContent: "center",
+    cursor: "pointer",
+    zIndex: 10,
+  },
+
+  lightboxLogoContainer: {
+    width: "100%",
+    height: 260,
+    backgroundColor: "#F8FAFC",
+    borderRadius: 18,
+    borderWidth: 1.5,
+    borderColor: "#E2E8F0",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 24,
+    marginTop: 14,
+    marginBottom: 20,
+  },
+
+  lightboxLogoImg: {
+    width: "100%",
+    height: "100%",
+  },
+
+  lightboxInfo: {
+    alignItems: "center",
+  },
+
+  lightboxCompanyName: {
+    fontSize: 22,
+    fontWeight: "800",
+    color: "#0F172A",
+    textAlign: "center",
+    marginBottom: 8,
+  },
+
+  lightboxBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#DCFCE7",
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "#BBF7D0",
+  },
+
+  lightboxBadgeText: {
+    color: "#15803D",
+    fontSize: 11,
+    fontWeight: "800",
+    letterSpacing: 0.8,
   },
 });
