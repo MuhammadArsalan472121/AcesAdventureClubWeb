@@ -29,6 +29,10 @@ export default function Sidebar({
   };
 
   const handleLogout = async () => {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.removeItem('aces_admin_authenticated');
+      window.localStorage.removeItem('aces_admin_user');
+    }
     try {
       await signOut(auth);
     } catch (err) {

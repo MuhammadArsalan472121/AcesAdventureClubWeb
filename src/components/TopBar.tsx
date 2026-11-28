@@ -153,13 +153,14 @@ export default function TopBar() {
 
   const handleLogout = async () => {
     setMenuOpen(false);
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.removeItem('aces_admin_authenticated');
+      window.localStorage.removeItem('aces_admin_user');
+    }
     try {
       await signOut(auth);
     } catch (err) {
       console.warn('[ADMIN_LOGOUT] Error during sign out:', err);
-    }
-    if (typeof window !== 'undefined' && window.localStorage) {
-      localStorage.removeItem('aces_admin_authenticated');
     }
     navigation.reset({
       index: 0,

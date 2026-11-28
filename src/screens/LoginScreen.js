@@ -14,7 +14,7 @@ import {
   ActivityIndicator,
 } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { signInWithEmailAndPassword, reload } from "firebase/auth";
+import { signInWithEmailAndPassword, reload, signOut } from "firebase/auth";
 import { doc, getDoc, updateDoc } from "firebase/firestore";
 import { auth, db } from "./firebaseConfig";
 import AdventureBearMascot from "../components/AdventureBearMascot";
@@ -92,15 +92,34 @@ export default function LoginScreen({ navigation, route }) {
       // Refresh user from Firebase to get accurate emailVerified status
       await reload(userCredential.user);
 
-      // Check if user is pre-verified in Firestore by Super Admin
+      // Check if user account exists and status in Firestore
       let isPreVerifiedByAdmin = false;
       try {
         const userDoc = await getDoc(doc(db, "users", userCredential.user.uid));
-        if (userDoc.exists()) {
-          const uData = userDoc.data();
-          if (uData.emailVerified === true || uData.isVerified === true) {
-            isPreVerifiedByAdmin = true;
-          }
+        if (!userDoc.exists()) {
+          // If user document was deleted by Admin from Firestore, sign out immediately and deny login
+          await signOut(auth);
+          setLoading(false);
+          setErrorMessage("This account has been removed by the administrator.");
+          return;
+        }
+
+        const uData = userDoc.data();
+        if (uData.status === "INACTIVE" || uData.status === "BLOCKED") {
+          await signOut(auth);
+          setLoading(false);
+          setErrorMessage("Your account has been deactivated by the administrator.");
+          return;
+        }
+
+        // Active users created by Admin or pre-verified users can log in directly without verification link
+        if (
+          uData.status === "ACTIVE" ||
+          uData.status === "VERIFIED" ||
+          uData.emailVerified === true ||
+          uData.isVerified === true
+        ) {
+          isPreVerifiedByAdmin = true;
         }
       } catch (err) {
         console.warn("[LOGIN_PREVERIFIED_CHECK_ERROR]", err);
@@ -115,11 +134,10 @@ export default function LoginScreen({ navigation, route }) {
         return;
       }
 
-      // Sync verified status to Firestore so Admin Panel instantly shows VERIFIED (Green)
-      if (userCredential.user.emailVerified || isPreVerifiedByAdmin) {
+      // Sync verified flag to Firestore if email is verified
+      if (userCredential.user.emailVerified) {
         try {
           await updateDoc(doc(db, "users", userCredential.user.uid), {
-            status: "VERIFIED",
             emailVerified: true,
             isVerified: true,
           });

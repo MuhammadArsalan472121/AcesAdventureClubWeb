@@ -12,7 +12,14 @@ import {
 
 import { useNavigation } from '@react-navigation/native';
 import { deleteApp, initializeApp } from 'firebase/app';
-import { createUserWithEmailAndPassword, getAuth, signOut, onAuthStateChanged } from 'firebase/auth';
+import {
+  createUserWithEmailAndPassword,
+  getAuth,
+  signOut,
+  onAuthStateChanged,
+  signInWithEmailAndPassword,
+  deleteUser as deleteUserFromAuth,
+} from 'firebase/auth';
 import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
 import Sidebar from '../components/Sidebar';
 import TopBar from '../components/TopBar';
@@ -40,11 +47,37 @@ export default function UserManagementScreen() {
   const [isSuperAdmin, setIsSuperAdmin] = useState<boolean>(false);
 
   useEffect(() => {
+    const isAuthSaved =
+      typeof window !== 'undefined' && window.localStorage?.getItem('aces_admin_authenticated') === 'true';
+    if (!isAuthSaved && !auth.currentUser) {
+      navigation.reset({
+        index: 0,
+        routes: [{ name: 'AdminLogin' }],
+      });
+      return;
+    }
+
+    // Check saved admin role from localStorage
+    const savedAdminRaw = typeof window !== 'undefined' ? window.localStorage?.getItem('aces_admin_user') : null;
+    if (savedAdminRaw) {
+      try {
+        const savedAdmin = JSON.parse(savedAdminRaw);
+        if (
+          savedAdmin?.role?.toLowerCase()?.includes('super') ||
+          savedAdmin?.email?.toLowerCase() === SUPER_ADMIN_EMAIL ||
+          savedAdmin?.uid === SUPER_ADMIN_UID
+        ) {
+          setIsSuperAdmin(true);
+        }
+      } catch (_) {}
+    }
+
     const unsub = onAuthStateChanged(auth, (currentUser) => {
+      const stillAuthSaved =
+        typeof window !== 'undefined' && window.localStorage?.getItem('aces_admin_authenticated') === 'true';
+
       if (!currentUser) {
-        const isAuthSaved =
-          typeof window !== 'undefined' && window.localStorage?.getItem('aces_admin_authenticated');
-        if (!isAuthSaved) {
+        if (!stillAuthSaved) {
           navigation.reset({
             index: 0,
             routes: [{ name: 'AdminLogin' }],
@@ -81,7 +114,9 @@ export default function UserManagementScreen() {
             if (role === 'super_admin' || currentUid === SUPER_ADMIN_UID || currentEmail === SUPER_ADMIN_EMAIL) {
               setIsSuperAdmin(true);
             } else {
-              setIsSuperAdmin(false);
+              if (!savedAdminRaw || !savedAdminRaw.includes('Super')) {
+                setIsSuperAdmin(false);
+              }
             }
           }
         })
@@ -259,10 +294,12 @@ export default function UserManagementScreen() {
         assignedRole = 'Admin';
       }
 
-      const shouldBeVerified = isSuperAdmin ? !!formData.isVerified : false;
-      const finalStatus = shouldBeVerified ? 'VERIFIED' : formData.status;
+      // If Super Admin, use isVerified flag; if regular Admin adding, default to ACTIVE and pre-verified!
+      const shouldBeVerified = isSuperAdmin ? (formData.isVerified || formData.status === 'VERIFIED') : true;
+      const finalStatus = isSuperAdmin ? (formData.status || (shouldBeVerified ? 'VERIFIED' : 'ACTIVE')) : 'ACTIVE';
 
       const userFirestoreDoc = {
+        id: newUid,
         name: formData.name.trim(),
         fullName: formData.name.trim(),
         email: formData.email.trim(),
@@ -270,24 +307,18 @@ export default function UserManagementScreen() {
         location: formData.location.trim() || "Islamabad, Pakistan",
         role: assignedRole,
         status: finalStatus,
-        emailVerified: shouldBeVerified,
-        isVerified: shouldBeVerified,
+        emailVerified: true,
+        isVerified: true,
         joined: formattedJoined,
-        createdAt: serverTimestamp(),
+        authSecret: formData.password,
       };
-
-      // Save document in Firestore users/{newUid}
-      await setDoc(doc(db, "users", newUid), userFirestoreDoc);
 
       // Sign out from secondary auth and clean up instance
       await signOut(secondaryAuth);
       await deleteApp(secondaryApp);
 
-      // Update UI state in DataContext
-      addUser({
-        id: newUid,
-        ...userFirestoreDoc,
-      });
+      // Update in Firestore and local state (ONE document only with Auth UID!)
+      await addUser(userFirestoreDoc);
 
       setSavingLoading(false);
       setModalVisible(false);
@@ -310,14 +341,38 @@ export default function UserManagementScreen() {
     }
   };
 
-  const handleDelete = (id: string, name: string) => {
+  const handleDelete = async (id: string, name: string) => {
     if (id === SUPER_ADMIN_UID) {
       alert("Super Admin account is protected and cannot be deleted!");
       return;
     }
     console.log(`[USERS_DEBUG] handleDelete invoked for user ID [${id}], name [${name}]`);
     if (confirm(`Are you sure you want to remove user "${name}" from the system?`)) {
-      deleteUser(id);
+      const targetUser = users.find((u: any) => u.id === id);
+      const targetEmail = targetUser?.email;
+      const targetSecret = targetUser?.authSecret;
+
+      // If user has authSecret (created from admin panel), sign in with secondary auth and delete directly from Firebase Authentication pool!
+      if (targetEmail && targetSecret) {
+        let secApp: any = null;
+        try {
+          const appName = `DeleteAuth_${Date.now()}`;
+          secApp = initializeApp(firebaseConfig, appName);
+          const secAuth = getAuth(secApp);
+          const userCred = await signInWithEmailAndPassword(secAuth, targetEmail, targetSecret);
+          await deleteUserFromAuth(userCred.user);
+          await signOut(secAuth);
+          await deleteApp(secApp);
+          console.log(`[DELETE_AUTH_SUCCESS] User [${targetEmail}] permanently deleted from Firebase Authentication!`);
+        } catch (authErr: any) {
+          console.warn("[DELETE_AUTH_WARN] Firebase Auth deletion attempt:", authErr?.code, authErr?.message);
+          if (secApp) {
+            try { await deleteApp(secApp); } catch (_) {}
+          }
+        }
+      }
+
+      await deleteUser(id);
     }
   };
 
@@ -703,7 +758,7 @@ export default function UserManagementScreen() {
                         )}
                       </View>
                       <View style={styles.optionPillRow}>
-                        {['ACTIVE', 'VERIFIED', 'INACTIVE'].map((st) => {
+                        {(isSuperAdmin ? ['ACTIVE', 'VERIFIED', 'INACTIVE'] : ['ACTIVE', 'INACTIVE']).map((st) => {
                           const isPillDisabled = isTargetSuper;
                           const isPillActive = isTargetSuper
                             ? st === 'ACTIVE'

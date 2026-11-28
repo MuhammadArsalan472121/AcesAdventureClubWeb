@@ -25,16 +25,24 @@ export default function AdminDashboardScreen() {
     'Administrator';
 
   useEffect(() => {
+    const isAuthSaved =
+      typeof window !== 'undefined' && window.localStorage?.getItem('aces_admin_authenticated') === 'true';
+    if (!isAuthSaved && !auth.currentUser) {
+      navigation.reset({
+        index: 0,
+        routes: [{ name: 'AdminLogin' }],
+      });
+      return;
+    }
+
     const unsub = onAuthStateChanged(auth, (currentUser) => {
-      if (!currentUser) {
-        const isAuthSaved =
-          typeof window !== 'undefined' && window.localStorage?.getItem('aces_admin_authenticated');
-        if (!isAuthSaved) {
-          navigation.reset({
-            index: 0,
-            routes: [{ name: 'AdminLogin' }],
-          });
-        }
+      const stillAuthSaved =
+        typeof window !== 'undefined' && window.localStorage?.getItem('aces_admin_authenticated') === 'true';
+      if (!currentUser && !stillAuthSaved) {
+        navigation.reset({
+          index: 0,
+          routes: [{ name: 'AdminLogin' }],
+        });
       }
     });
     return () => unsub();

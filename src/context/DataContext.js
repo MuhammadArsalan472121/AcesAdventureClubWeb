@@ -4,10 +4,13 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDocs,
   onSnapshot,
+  query,
   serverTimestamp,
   setDoc,
   updateDoc,
+  where,
 } from "firebase/firestore";
 import { createContext, useContext, useEffect, useState } from "react";
 import { Platform } from "react-native";
@@ -922,11 +925,27 @@ export const DataProvider = ({ children }) => {
         usersRef,
         (snapshot) => {
           console.log(`[ADMIN_USERS_READ_DEBUG] Documents received by onSnapshot: ${snapshot.docs.length}`);
-          const fetchedUsers = snapshot.docs.map((docSnap) => {
+          const seenEmails = new Set();
+          const seenIds = new Set();
+          const fetchedUsers = [];
+
+          snapshot.docs.forEach((docSnap) => {
             const data = docSnap.data();
+            const emailLower = (data.email || "").toLowerCase().trim();
+            const id = docSnap.id;
+
+            // Deduplicate to prevent double entries in UI
+            if (seenIds.has(id)) return;
+            if (emailLower && seenEmails.has(emailLower) && id !== "dAA4wFxhnjZHLP5yQA4lwuiSKDv1") {
+              return;
+            }
+
+            if (emailLower) seenEmails.add(emailLower);
+            seenIds.add(id);
+
             const isSuperAdminUser =
-              docSnap.id === "dAA4wFxhnjZHLP5yQA4lwuiSKDv1" ||
-              (data.email && data.email.toLowerCase() === "superadmin@acesclub.com") ||
+              id === "dAA4wFxhnjZHLP5yQA4lwuiSKDv1" ||
+              emailLower === "superadmin@acesclub.com" ||
               (data.role && (data.role.toString().toUpperCase() === "SUPER ADMIN" || data.role.toString().toUpperCase() === "SUPER_ADMIN"));
 
             const isVerified =
@@ -940,12 +959,16 @@ export const DataProvider = ({ children }) => {
               ? "ACTIVE"
               : rawStatus === "INACTIVE"
                 ? "INACTIVE"
-                : isVerified
+                : rawStatus === "VERIFIED"
                   ? "VERIFIED"
-                  : normalizeStatus(data.status);
+                  : rawStatus === "ACTIVE"
+                    ? "ACTIVE"
+                    : isVerified
+                      ? "VERIFIED"
+                      : normalizeStatus(data.status);
 
-            return {
-              id: docSnap.id,
+            fetchedUsers.push({
+              id: id,
               name: data.name || data.fullName || (isSuperAdminUser ? "Super Admin" : "Member"),
               email: data.email || (isSuperAdminUser ? "superadmin@acesclub.com" : ""),
               role: isSuperAdminUser ? "Super Admin" : normalizeRole(data.role),
@@ -956,7 +979,8 @@ export const DataProvider = ({ children }) => {
               createdAt: data.createdAt || null,
               emailVerified: isVerified,
               isVerified: isVerified,
-            };
+              authSecret: data.authSecret || null,
+            });
           });
 
           setStore((prev) => {
@@ -1708,41 +1732,62 @@ export const DataProvider = ({ children }) => {
       year: "numeric",
     });
 
-    const tempId = Date.now().toString();
+    const targetId = user.id || Date.now().toString();
+    const cleanEmail = (user.email || "").toLowerCase().trim();
+
     const newUser = {
-      id: tempId,
-      name: user.name || "",
+      id: targetId,
+      name: user.name || user.fullName || "",
+      fullName: user.fullName || user.name || "",
       email: user.email || "",
       role: normalizeRole(user.role),
       status: normalizeStatus(user.status),
       phone: user.phone || "+92 300 0000000",
       location: user.location || "Islamabad, Pakistan",
-      joined: formattedJoined,
+      joined: user.joined || formattedJoined,
+      emailVerified: user.emailVerified ?? true,
+      isVerified: user.isVerified ?? true,
+      authSecret: user.authSecret || null,
     };
 
-    // 1. Instantly update UI state
+    // 1. Instantly update UI state with deduplication
     setStore((prev) => {
-      const updatedUsers = [newUser, ...prev.users.filter((u) => u.id !== tempId)];
-      return { ...prev, users: updatedUsers };
+      const filtered = prev.users.filter((u) => {
+        if (u.id === targetId) return false;
+        if (cleanEmail && (u.email || "").toLowerCase().trim() === cleanEmail) return false;
+        return true;
+      });
+      return { ...prev, users: [newUser, ...filtered] };
     });
 
     // 2. Persist to Firestore in background
     try {
       const userPayload = {
         name: newUser.name,
+        fullName: newUser.fullName,
         email: newUser.email,
         role: newUser.role,
         status: newUser.status,
         phone: newUser.phone,
         location: newUser.location,
-        joined: formattedJoined,
+        joined: newUser.joined,
+        emailVerified: newUser.emailVerified,
+        isVerified: newUser.isVerified,
+        authSecret: newUser.authSecret || null,
         createdAt: serverTimestamp(),
       };
-      console.log("[USERS_DEBUG] Attempting addDoc with payload:", userPayload);
-      const docRef = await addDoc(collection(db, "users"), userPayload);
-      console.log("[USERS_DEBUG] addDoc success: Document ID created:", docRef.id);
+
+      if (user.id) {
+        console.log("[USERS_DEBUG] Writing to doc with ID:", user.id);
+        await setDoc(doc(db, "users", user.id), userPayload, { merge: true });
+        console.log("[USERS_DEBUG] setDoc success for ID:", user.id);
+      } else {
+        console.log("[USERS_DEBUG] Attempting addDoc with payload:", userPayload);
+        const docRef = await addDoc(collection(db, "users"), userPayload);
+        console.log("[USERS_DEBUG] addDoc success: Document ID created:", docRef.id);
+      }
     } catch (error) {
-      console.warn("[USERS_DEBUG] Firestore addDoc warning (saved locally):", error?.code, error?.message);
+      console.warn("[USERS_DEBUG] Firestore addUser error (saved locally):", error?.code, error?.message);
     }
 
     return newUser;
@@ -1802,9 +1847,17 @@ export const DataProvider = ({ children }) => {
       return;
     }
     console.log(`[USERS_DEBUG] deleteUser called for ID [${id}]`);
-    // 1. Instantly update UI state
+
+    const targetUser = store.users.find((u) => u.id === id);
+    const targetEmail = (targetUser?.email || "").toLowerCase().trim();
+
+    // 1. Instantly update UI state (remove matching ID and matching email)
     setStore((prev) => {
-      const updatedUsers = prev.users.filter((u) => u.id !== id);
+      const updatedUsers = prev.users.filter((u) => {
+        if (u.id === id) return false;
+        if (targetEmail && (u.email || "").toLowerCase().trim() === targetEmail) return false;
+        return true;
+      });
       return { ...prev, users: updatedUsers };
     });
 
@@ -1813,6 +1866,26 @@ export const DataProvider = ({ children }) => {
       const userDocRef = doc(db, "users", id);
       await deleteDoc(userDocRef);
       console.log(`[USERS_DEBUG] deleteDoc success for ID [${id}]`);
+
+      // Clean up any other duplicate documents with same email
+      if (targetEmail) {
+        try {
+          const q = query(collection(db, "users"), where("email", "==", targetEmail));
+          const snapshot = await getDocs(q);
+          const deletePromises = [];
+          snapshot.forEach((d) => {
+            if (d.id !== "dAA4wFxhnjZHLP5yQA4lwuiSKDv1") {
+              deletePromises.push(deleteDoc(d.ref));
+            }
+          });
+          if (deletePromises.length > 0) {
+            await Promise.all(deletePromises);
+            console.log(`[USERS_DEBUG] Cleaned up ${deletePromises.length} duplicate Firestore doc(s) for email ${targetEmail}`);
+          }
+        } catch (cleanupErr) {
+          console.warn("[USERS_DEBUG] Cleanup duplicate docs by email error:", cleanupErr);
+        }
+      }
     } catch (error) {
       console.warn(`[USERS_DEBUG] Firestore deleteDoc warning for ID [${id}] (removed locally):`, error?.code, error?.message);
     }

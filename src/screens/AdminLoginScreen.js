@@ -116,6 +116,18 @@ export default function AdminLoginScreen({ navigation }) {
       console.log("[ADMIN_LOGIN_DEBUG] Is Admin Allowed:", isAdmin);
 
       if (isAdmin) {
+        if (typeof window !== "undefined" && window.localStorage) {
+          window.localStorage.setItem("aces_admin_authenticated", "true");
+          window.localStorage.setItem(
+            "aces_admin_user",
+            JSON.stringify({
+              uid,
+              email: cleanEmail,
+              role: userData?.role || "Admin",
+              name: userData?.name || userData?.fullName || "Administrator",
+            })
+          );
+        }
         setLoading(false);
         navigation?.navigate("AdminDashboard");
       } else {
