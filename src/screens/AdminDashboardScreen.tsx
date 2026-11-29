@@ -1,15 +1,15 @@
-import React, { useEffect } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { onAuthStateChanged } from 'firebase/auth';
-import { auth } from './firebaseConfig';
+import { useEffect } from 'react';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useAuth } from '../context/AuthContext';
+import { auth } from './firebaseConfig';
 
-import Sidebar from '../components/Sidebar';
-import TopBar from '../components/TopBar';
-import StatCard from '../components/StatCard';
 import MonthlyVisitors from '../components/MonthlyVisitors';
 import RecentActivities from '../components/RecentActivities';
+import Sidebar from '../components/Sidebar';
+import StatCard from '../components/StatCard';
+import TopBar from '../components/TopBar';
 import UsersTable from '../components/UsersTable';
 import { useData } from '../context/DataContext';
 

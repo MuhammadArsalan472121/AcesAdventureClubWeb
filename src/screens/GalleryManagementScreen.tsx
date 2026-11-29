@@ -76,6 +76,17 @@ export default function GalleryManagementScreen() {
 
   const handleSelectTripForSlot = (tripId: string) => {
     if (selectingSlotIndex === null) return;
+
+    // Prevent duplicate: if this trip is already used in another slot, block it
+    const alreadyUsedInOtherSlot = selectedHubSlots.some(
+      (id, idx) => idx !== selectingSlotIndex && id === String(tripId)
+    );
+
+    if (alreadyUsedInOtherSlot) {
+      alert('⚠️ This trip is already selected in another slot. Please choose a different trip.');
+      return;
+    }
+
     const updated = [...selectedHubSlots];
     updated[selectingSlotIndex] = String(tripId);
     setSelectedHubSlots(updated);
@@ -582,11 +593,19 @@ export default function GalleryManagementScreen() {
             <ScrollView style={{ maxHeight: 420 }} showsVerticalScrollIndicator={false}>
               {activeTrips.map((trip: any) => {
                 const isSelected = selectedHubSlots[selectingSlotIndex ?? 0] === String(trip.id);
+                const isUsedInOtherSlot = selectedHubSlots.some(
+                  (id, idx) => idx !== (selectingSlotIndex ?? 0) && id === String(trip.id)
+                );
                 return (
                   <TouchableOpacity
                     key={trip.id}
-                    style={[styles.tripPickerItem, isSelected && styles.activeTripPickerItem]}
+                    style={[
+                      styles.tripPickerItem,
+                      isSelected && styles.activeTripPickerItem,
+                      isUsedInOtherSlot && { opacity: 0.4 },
+                    ]}
                     onPress={() => handleSelectTripForSlot(trip.id)}
+                    disabled={isUsedInOtherSlot}
                   >
                     <Image
                       source={resolveAsset(trip.imageKey || trip.image, 'hub1.jpg')}
@@ -598,10 +617,15 @@ export default function GalleryManagementScreen() {
                       <Text style={styles.tripPickerMeta}>
                         📍 {trip.location} • 🕒 {trip.duration} • 💰 {trip.price}
                       </Text>
+                      {isUsedInOtherSlot && (
+                        <Text style={{ fontSize: 11, color: '#EF4444', marginTop: 2, fontWeight: '700' }}>
+                          ⚠️ Already used in another slot
+                        </Text>
+                      )}
                     </View>
                     <View style={[styles.selectTripBadge, isSelected && styles.activeSelectTripBadge]}>
                       <Text style={[styles.selectTripBadgeText, isSelected && styles.activeSelectTripBadgeText]}>
-                        {isSelected ? '✓ Current' : 'Select'}
+                        {isSelected ? '✓ Current' : isUsedInOtherSlot ? 'In Use' : 'Select'}
                       </Text>
                     </View>
                   </TouchableOpacity>

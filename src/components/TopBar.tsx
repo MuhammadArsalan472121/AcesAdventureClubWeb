@@ -1,11 +1,11 @@
-import React, { useState, useEffect } from 'react';
-import { Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
-import { signOut, onAuthStateChanged } from 'firebase/auth';
+import { onAuthStateChanged, signOut } from 'firebase/auth';
 import { doc, onSnapshot, updateDoc } from 'firebase/firestore';
-import { auth, db } from '../screens/firebaseConfig';
-import { useData } from '../context/DataContext';
+import { useEffect, useState } from 'react';
+import { Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { useAuth } from '../context/AuthContext';
+import { useData } from '../context/DataContext';
+import { auth, db } from '../screens/firebaseConfig';
 
 export default function TopBar() {
   const navigation = useNavigation<any>();
@@ -13,16 +13,16 @@ export default function TopBar() {
   try {
     const route = useRoute();
     if (route?.name) currentRouteName = route.name;
-  } catch (_e) {}
+  } catch (_e) { }
 
   const activeNav =
     currentRouteName === 'AdminTrips'
       ? 'Trips'
       : currentRouteName === 'AdminUsers'
-      ? 'Users'
-      : currentRouteName === 'AdminGallery'
-      ? 'Gallery'
-      : 'Overview';
+        ? 'Users'
+        : currentRouteName === 'AdminGallery'
+          ? 'Gallery'
+          : 'Overview';
 
   const { socialLinks, contactContent, updateSocialLinks } = useData() as any;
   const { userProfile: authUserProfile } = useAuth() as any;

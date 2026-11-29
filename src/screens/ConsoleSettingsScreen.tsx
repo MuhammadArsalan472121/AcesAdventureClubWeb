@@ -54,7 +54,7 @@ export default function ConsoleSettingsScreen({ route }: any) {
   } = useData() as any;
 
   const initialTab = route?.params?.tab || 'home';
-  const [activeTab, setActiveTab] = useState<'home' | 'about' | 'guides' | 'contact' | 'social' | 'tripPresets' | 'onboarding' | 'inquiries' | 'system'>(initialTab);
+  const [activeTab, setActiveTab] = useState<'home' | 'about' | 'guides' | 'contact' | 'social' | 'tripPresets' | 'onboarding' | 'system'>(initialTab === 'inquiries' ? 'home' : initialTab as any);
 
   useEffect(() => {
     if (route?.params?.tab) {
@@ -264,7 +264,6 @@ export default function ConsoleSettingsScreen({ route }: any) {
               { key: 'contact', label: '📞 Contact Info' },
               { key: 'social', label: '🌐 Social Handles' },
               { key: 'tripPresets', label: '🏷️ Categories & Badges' },
-              { key: 'inquiries', label: `📥 Inquiries Inbox (${inquiries.filter((i: any) => i.status === 'NEW').length} New)` },
               { key: 'onboarding', label: '📱 Onboarding Slides' },
               { key: 'system', label: '⚙️ System & Reset' },
             ].map((tab) => (
@@ -1336,82 +1335,6 @@ export default function ConsoleSettingsScreen({ route }: any) {
                   </View>
                 </View>
               </View>
-            </View>
-          )}
-
-          {/* TAB 4: INQUIRIES INBOX */}
-          {activeTab === 'inquiries' && (
-            <View style={styles.sectionCard}>
-              <Text style={styles.sectionHeaderTitle}>Incoming Adventure & Booking Inquiries</Text>
-
-              {inquiries.length === 0 ? (
-                <View style={{ padding: 40, alignItems: 'center' }}>
-                  <Text style={{ fontSize: 14, color: '#64748B' }}>No customer inquiries received yet.</Text>
-                </View>
-              ) : (
-                <View style={{ gap: 16 }}>
-                  {inquiries.map((inq: any) => (
-                    <View style={styles.inquiryCard} key={inq.id}>
-                      <View style={styles.inquiryHeader}>
-                        <View style={{ flex: 1 }}>
-                          <Text style={styles.inquiryName}>{inq.name}</Text>
-                          <Text style={styles.inquiryMeta}>
-                            📧 {inq.email} | 📞 {inq.phone} {inq.city ? `| 🏙️ City: ${inq.city}` : ''} | 📅 Travel Date: {inq.travelDate}
-                          </Text>
-                          <Text style={styles.inquiryMeta}>
-                            📍 Destination: <Text style={{ fontWeight: '800', color: '#0F172A' }}>{inq.destination}</Text> ({inq.adventureType} • {inq.travelers})
-                          </Text>
-                        </View>
-
-                        <View style={{ alignItems: 'flex-end', gap: 6 }}>
-                          <View style={[
-                            styles.inqStatusBadge,
-                            inq.status === 'NEW'
-                              ? styles.inqStatusNew
-                              : inq.status === 'CONTACTED'
-                                ? styles.inqStatusContacted
-                                : styles.inqStatusResolved,
-                          ]}>
-                            <Text style={styles.inqStatusText}>{inq.status}</Text>
-                          </View>
-                          <Text style={styles.inqDateText}>{inq.dateSubmitted}</Text>
-                        </View>
-                      </View>
-
-                      <View style={styles.inquiryMessage}>
-                        <Text style={styles.inquiryMessageText}>"{inq.message}"</Text>
-                      </View>
-
-                      <View style={styles.inquiryActions}>
-                        <View style={{ flexDirection: 'row', gap: 8 }}>
-                          {['NEW', 'CONTACTED', 'RESOLVED'].map((st) => (
-                            <TouchableOpacity
-                              key={st}
-                              style={[styles.statusChangeBtn, inq.status === st && styles.activeStatusChangeBtn]}
-                              onPress={() => updateInquiryStatus(inq.id, st)}
-                            >
-                              <Text style={[styles.statusChangeBtnText, inq.status === st && styles.activeStatusChangeBtnText]}>
-                                Mark {st}
-                              </Text>
-                            </TouchableOpacity>
-                          ))}
-                        </View>
-
-                        <TouchableOpacity
-                          style={styles.deleteInqBtn}
-                          onPress={() => {
-                            if (confirm('Delete this inquiry?')) {
-                              deleteInquiry(inq.id);
-                            }
-                          }}
-                        >
-                          <Text style={styles.deleteInqBtnText}>🗑️ Delete</Text>
-                        </TouchableOpacity>
-                      </View>
-                    </View>
-                  ))}
-                </View>
-              )}
             </View>
           )}
 

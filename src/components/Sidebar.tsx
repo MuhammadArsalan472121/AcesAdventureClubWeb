@@ -1,7 +1,6 @@
-import React from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { signOut } from 'firebase/auth';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { auth } from '../screens/firebaseConfig';
 
 type SidebarProps = {

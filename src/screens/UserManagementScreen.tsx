@@ -7,7 +7,7 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
-  View
+  View,
 } from 'react-native';
 
 import { useNavigation } from '@react-navigation/native';
@@ -69,7 +69,7 @@ export default function UserManagementScreen() {
         ) {
           setIsSuperAdmin(true);
         }
-      } catch (_) {}
+      } catch (_) { }
     }
 
     const unsub = onAuthStateChanged(auth, (currentUser) => {
@@ -367,7 +367,7 @@ export default function UserManagementScreen() {
         } catch (authErr: any) {
           console.warn("[DELETE_AUTH_WARN] Firebase Auth deletion attempt:", authErr?.code, authErr?.message);
           if (secApp) {
-            try { await deleteApp(secApp); } catch (_) {}
+            try { await deleteApp(secApp); } catch (_) { }
           }
         }
       }
@@ -412,76 +412,74 @@ export default function UserManagementScreen() {
 
       <View style={styles.main}>
         <TopBar />
-
         <ScrollView
-          style={styles.scroll}
           contentContainerStyle={styles.content}
           showsVerticalScrollIndicator={false}
         >
-          {/* Consistent Hero Header */}
-          <View style={styles.heroBanner}>
-            <View style={styles.heroLeft}>
-              <View style={styles.heroBadgeRow}>
-                <Text style={styles.heroBadgePill}>👥 MEMBERSHIP & USER ROLES</Text>
-              </View>
-              <Text style={styles.title}>User & Membership Management</Text>
-              <Text style={styles.subtitle}>
-                Manage registered club members, VIP tier statuses, assigned administrative roles, and accounts.
-              </Text>
+        {/* Consistent Hero Header */}
+        <View style={styles.heroBanner}>
+          <View style={styles.heroLeft}>
+            <View style={styles.heroBadgeRow}>
+              <Text style={styles.heroBadgePill}>👥 MEMBERSHIP & USER ROLES</Text>
             </View>
+            <Text style={styles.title}>User & Membership Management</Text>
+            <Text style={styles.subtitle}>
+              Manage registered club members, VIP tier statuses, assigned administrative roles, and accounts.
+            </Text>
+          </View>
 
-            <View style={styles.heroActionsRow}>
-              {isSuperAdmin && (
-                <TouchableOpacity style={styles.deleteAllBtn} onPress={handleDeleteAll}>
-                  <Text style={styles.deleteAllBtnText}>🗑️ DELETE ALL USERS</Text>
-                </TouchableOpacity>
-              )}
-
-              <TouchableOpacity style={styles.addBtn} onPress={handleOpenAdd}>
-                <Text style={styles.addBtnText}>+ ADD NEW MEMBER</Text>
+          <View style={styles.heroActionsRow}>
+            {isSuperAdmin && (
+              <TouchableOpacity style={styles.deleteAllBtn} onPress={handleDeleteAll}>
+                <Text style={styles.deleteAllBtnText}>🗑️ DELETE ALL USERS</Text>
               </TouchableOpacity>
+            )}
+
+            <TouchableOpacity style={styles.addBtn} onPress={handleOpenAdd}>
+              <Text style={styles.addBtnText}>+ ADD NEW MEMBER</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        {/* Search Bar */}
+        <View style={styles.searchRow}>
+          <View style={styles.searchWrapper}>
+            <Text style={styles.searchIcon}>🔍</Text>
+            <TextInput
+              style={styles.searchInput}
+              placeholder="Search members by name, email, role, or city..."
+              placeholderTextColor="#94A3B8"
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+            />
+          </View>
+        </View>
+
+        {/* Users Table */}
+        <View style={styles.tableContainer}>
+          <View style={styles.tableHeader}>
+            <View style={[styles.thCell, styles.colMember]}>
+              <Text style={styles.th}>MEMBER</Text>
+            </View>
+            <View style={[styles.thCell, styles.colEmail]}>
+              <Text style={styles.th}>EMAIL ADDRESS</Text>
+            </View>
+            <View style={[styles.thCell, styles.colRole]}>
+              <Text style={styles.th}>ROLE / TIER</Text>
+            </View>
+            <View style={[styles.thCell, styles.colLoginStatus]}>
+              <Text style={[styles.th, { textAlign: 'center' }]}>LOGIN STATUS</Text>
+            </View>
+            <View style={[styles.thCell, styles.colAccountStatus]}>
+              <Text style={[styles.th, { textAlign: 'center' }]}>ACCOUNT STATUS</Text>
+            </View>
+            <View style={[styles.thCell, styles.colJoined]}>
+              <Text style={styles.th}>JOINED DATE</Text>
+            </View>
+            <View style={[styles.thCell, styles.colActions]}>
+              <Text style={[styles.th, { textAlign: 'right' }]}>ACTIONS</Text>
             </View>
           </View>
-
-          {/* Search Bar */}
-          <View style={styles.searchRow}>
-            <View style={styles.searchWrapper}>
-              <Text style={styles.searchIcon}>🔍</Text>
-              <TextInput
-                style={styles.searchInput}
-                placeholder="Search members by name, email, role, or city..."
-                placeholderTextColor="#94A3B8"
-                value={searchQuery}
-                onChangeText={setSearchQuery}
-              />
-            </View>
-          </View>
-
-          {/* Users Table */}
-          <View style={styles.tableContainer}>
-            <View style={styles.tableHeader}>
-              <View style={[styles.thCell, styles.colMember]}>
-                <Text style={styles.th}>MEMBER</Text>
-              </View>
-              <View style={[styles.thCell, styles.colEmail]}>
-                <Text style={styles.th}>EMAIL ADDRESS</Text>
-              </View>
-              <View style={[styles.thCell, styles.colRole]}>
-                <Text style={styles.th}>ROLE / TIER</Text>
-              </View>
-              <View style={[styles.thCell, styles.colLoginStatus]}>
-                <Text style={[styles.th, { textAlign: 'center' }]}>LOGIN STATUS</Text>
-              </View>
-              <View style={[styles.thCell, styles.colAccountStatus]}>
-                <Text style={[styles.th, { textAlign: 'center' }]}>ACCOUNT STATUS</Text>
-              </View>
-              <View style={[styles.thCell, styles.colJoined]}>
-                <Text style={[styles.th, { textAlign: 'center' }]}>JOIN DATE</Text>
-              </View>
-              <View style={[styles.thCell, styles.colActions]}>
-                <Text style={[styles.th, { textAlign: 'right' }]}>ACTIONS</Text>
-              </View>
-            </View>
 
             {filteredUsers.length === 0 ? (
               <View style={styles.emptyState}>
@@ -892,7 +890,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 20,
   },
 
   heroBanner: {
@@ -910,7 +907,6 @@ const styles = StyleSheet.create({
   },
 
   heroBadgeRow: {
-    flexDirection: 'row',
     alignItems: 'center',
     marginBottom: 6,
   },
