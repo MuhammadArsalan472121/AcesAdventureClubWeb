@@ -1,4 +1,4 @@
-import React, { useState, useRef } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import {
   View,
   Text,
@@ -14,7 +14,7 @@ import {
   ActivityIndicator,
 } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { signInWithEmailAndPassword, reload } from "firebase/auth";
+import { signInWithEmailAndPassword, reload, signOut } from "firebase/auth";
 import { doc, getDoc, updateDoc } from "firebase/firestore";
 import { auth, db } from "./firebaseConfig";
 import AdventureBearMascot from "../components/AdventureBearMascot";
@@ -45,9 +45,10 @@ const getAuthErrorMessage = (error) => {
   }
 };
 
-export default function LoginScreen({ navigation }) {
+export default function LoginScreen({ navigation, route }) {
   const { width } = useWindowDimensions();
   const isWide = width >= 860;
+  const returnScreen = route?.params?.returnScreen;
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -58,6 +59,19 @@ export default function LoginScreen({ navigation }) {
   const [focusedField, setFocusedField] = useState(null);
 
   const passwordInputRef = useRef(null);
+
+  // If already logged in, redirect back to returnScreen or previous screen
+  useEffect(() => {
+    if (auth.currentUser) {
+      if (returnScreen && returnScreen !== "Login") {
+        navigation?.navigate(returnScreen);
+      } else if (navigation?.canGoBack && navigation.canGoBack()) {
+        navigation.goBack();
+      } else {
+        navigation?.navigate("Home");
+      }
+    }
+  }, []);
 
   const handleSignIn = async () => {
     const cleanEmail = email.trim().toLowerCase();
@@ -78,15 +92,34 @@ export default function LoginScreen({ navigation }) {
       // Refresh user from Firebase to get accurate emailVerified status
       await reload(userCredential.user);
 
-      // Check if user is pre-verified in Firestore by Super Admin
+      // Check if user account exists and status in Firestore
       let isPreVerifiedByAdmin = false;
       try {
         const userDoc = await getDoc(doc(db, "users", userCredential.user.uid));
-        if (userDoc.exists()) {
-          const uData = userDoc.data();
-          if (uData.emailVerified === true || uData.isVerified === true) {
-            isPreVerifiedByAdmin = true;
-          }
+        if (!userDoc.exists()) {
+          // If user document was deleted by Admin from Firestore, sign out immediately and deny login
+          await signOut(auth);
+          setLoading(false);
+          setErrorMessage("This account has been removed by the administrator.");
+          return;
+        }
+
+        const uData = userDoc.data();
+        if (uData.status === "INACTIVE" || uData.status === "BLOCKED") {
+          await signOut(auth);
+          setLoading(false);
+          setErrorMessage("Your account has been deactivated by the administrator.");
+          return;
+        }
+
+        // Active users created by Admin or pre-verified users can log in directly without verification link
+        if (
+          uData.status === "ACTIVE" ||
+          uData.status === "VERIFIED" ||
+          uData.emailVerified === true ||
+          uData.isVerified === true
+        ) {
+          isPreVerifiedByAdmin = true;
         }
       } catch (err) {
         console.warn("[LOGIN_PREVERIFIED_CHECK_ERROR]", err);
@@ -101,11 +134,10 @@ export default function LoginScreen({ navigation }) {
         return;
       }
 
-      // Sync verified status to Firestore so Admin Panel instantly shows VERIFIED (Green)
-      if (userCredential.user.emailVerified || isPreVerifiedByAdmin) {
+      // Sync verified flag to Firestore if email is verified
+      if (userCredential.user.emailVerified) {
         try {
           await updateDoc(doc(db, "users", userCredential.user.uid), {
-            status: "VERIFIED",
             emailVerified: true,
             isVerified: true,
           });
@@ -115,7 +147,13 @@ export default function LoginScreen({ navigation }) {
       }
 
       setLoading(false);
-      navigation?.navigate("Home");
+      if (returnScreen && returnScreen !== "Login") {
+        navigation?.navigate(returnScreen);
+      } else if (navigation?.canGoBack && navigation.canGoBack()) {
+        navigation.goBack();
+      } else {
+        navigation?.navigate("Home");
+      }
     } catch (error) {
       setLoading(false);
       setErrorMessage(getAuthErrorMessage(error));
@@ -271,12 +309,7 @@ export default function LoginScreen({ navigation }) {
 
               {/* Password Field */}
               <View style={styles.inputGroup}>
-                <View style={styles.passwordLabelRow}>
-                  <Text style={styles.inputLabel}>PASSWORD</Text>
-                  {showPassword ? (
-                    <Text style={styles.bearHintText}>🙈 Mascot is covering eyes!</Text>
-                  ) : null}
-                </View>
+                <Text style={styles.inputLabel}>PASSWORD</Text>
                 <View
                   style={[
                     styles.inputWrapper,
@@ -317,7 +350,7 @@ export default function LoginScreen({ navigation }) {
                     activeOpacity={0.7}
                   >
                     <Ionicons
-                      name={showPassword ? "eye-off-outline" : "eye-outline"}
+                      name={showPassword ? "eye-outline" : "eye-off-outline"}
                       size={19}
                       color={showPassword ? "#0B5CAD" : "#64748B"}
                     />
@@ -369,7 +402,7 @@ export default function LoginScreen({ navigation }) {
               {/* Sign Up Link */}
               <View style={styles.bottomRow}>
                 <Text style={styles.bottomText}>Don&apos;t have an account? </Text>
-                <TouchableOpacity onPress={() => navigation?.navigate("Signup")}>
+                <TouchableOpacity onPress={() => navigation?.navigate("Signup", { returnScreen })}>
                   <Text style={styles.linkBold}>Create Account</Text>
                 </TouchableOpacity>
               </View>

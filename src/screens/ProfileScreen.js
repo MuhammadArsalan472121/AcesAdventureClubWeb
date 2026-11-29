@@ -656,20 +656,34 @@ export default function ProfileScreen() {
                       {wishlistItems.length > 0 ? (
                         <View style={styles.destinationsList}>
                           {wishlistItems.map((item, idx) => (
-                            <View key={item.id || idx} style={styles.destinationItem}>
+                            <TouchableOpacity
+                              key={item.id || idx}
+                              style={styles.destinationItem}
+                              onPress={() => {
+                                if (item.id) {
+                                  navigation.navigate("ViewTrip", { tripId: item.id });
+                                } else {
+                                  navigation.navigate("BrowseTrips");
+                                }
+                              }}
+                              activeOpacity={0.8}
+                            >
                               <View style={styles.destDot} />
                               <View style={{ flex: 1 }}>
                                 <Text style={styles.destName}>{item.name || item.title}</Text>
                                 <Text style={styles.destRegion}>{item.tag || item.location || "Trip"}</Text>
                               </View>
                               <TouchableOpacity
-                                onPress={() => handleRemoveWishlistItem(item)}
-                                style={{ padding: 4 }}
+                                onPress={(e) => {
+                                  e.stopPropagation?.();
+                                  handleRemoveWishlistItem(item);
+                                }}
+                                style={{ padding: 6 }}
                                 activeOpacity={0.7}
                               >
                                 <Ionicons name="trash-outline" size={16} color="#EF4444" />
                               </TouchableOpacity>
-                            </View>
+                            </TouchableOpacity>
                           ))}
                         </View>
                       ) : (
@@ -683,7 +697,7 @@ export default function ProfileScreen() {
 
                       <TouchableOpacity
                         style={styles.exploreMoreBtn}
-                        onPress={() => navigation.navigate("ExploreTrips")}
+                        onPress={() => navigation.navigate("BrowseTrips")}
                         activeOpacity={0.8}
                       >
                         <Text style={styles.exploreMoreText}>Browse More Trips ➔</Text>

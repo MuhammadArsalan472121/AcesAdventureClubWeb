@@ -9,6 +9,7 @@ import { AuthProvider } from "./src/context/AuthContext";
 import { DataProvider } from "./src/context/DataContext";
 
 import Ionicons from "@expo/vector-icons/Ionicons";
+import { initSmoothScrolling } from "./src/utils/animations";
 
 import * as Linking from "expo-linking";
 
@@ -48,6 +49,9 @@ const linking = {
 
 export default function App() {
   useEffect(() => {
+    // Initialize smooth scrolling and scroll-triggered animations
+    initSmoothScrolling();
+
     // 1. Warm up icon font immediately so icons render instantly without blank delays
     try {
       Ionicons.loadFont?.();

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import {
   ActivityIndicator,
   View,
@@ -27,12 +27,28 @@ import { animateHero, animateCards } from "../utils/animations";
 
 const { height, width } = Dimensions.get("window");
 
-export default function ExploreTripsScreen() {
+export default function ExploreTripsScreen({ route }) {
   const navigation = useNavigation();
-  const { trips, tripCategories = [], tripsLoading, contactContent, socialLinks } = useData();
+  const initialCategory = route?.params?.category || route?.params?.filter || "All";
+  const categoryTripIds = route?.params?.categoryTripIds || [];
+  const { trips, featuredHubTripIds = [], tripCategories = [], tripsLoading, contactContent, socialLinks, homeContent } = useData();
   const { userProfile, updateUserProfile } = useAuth();
-  const [activeFilter, setActiveFilter] = useState("All");
+  const [activeFilter, setActiveFilter] = useState(initialCategory);
   const [searchQuery, setSearchQuery] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
+  const TRIPS_PER_PAGE = 8;
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [activeFilter, searchQuery]);
+
+  useEffect(() => {
+    if (route?.params?.category) {
+      setActiveFilter(route.params.category);
+    } else if (route?.params?.filter) {
+      setActiveFilter(route.params.filter);
+    }
+  }, [route?.params?.category, route?.params?.filter]);
 
   const handleOpenWhatsAppChat = () => {
     const rawNumber = contactContent?.whatsapp || socialLinks?.whatsapp || "+923121578099";
@@ -82,13 +98,36 @@ export default function ExploreTripsScreen() {
       (t.description && t.description.toLowerCase().includes(searchQuery.toLowerCase()));
 
     if (!matchesSearch) return false;
-    if (activeFilter === "All") return true;
-    if (t.category && t.category.toLowerCase() === activeFilter.toLowerCase()) return true;
-    if (activeFilter === "Hiking") return t.category === "Hiking";
-    if (activeFilter === "Camping") return t.category === "Camping";
-    if (activeFilter === "Mountains") return t.category === "Trekking" || (t.location && t.location.includes("Gilgit"));
-    if (activeFilter === "Nature") return t.category === "Nature Trails";
-    if (activeFilter === "Heritage") return t.title.includes("Hunza") || t.title.includes("Heritage");
+    if (!activeFilter || activeFilter === "All") return true;
+
+    // Check if category has explicitly assigned trips in homeContent.adventureCategories
+    const matchedCategoryConfig = (homeContent?.adventureCategories || []).find(
+      (c) => (c.title || "").trim().toLowerCase() === activeFilter.trim().toLowerCase()
+    );
+    if (
+      matchedCategoryConfig &&
+      Array.isArray(matchedCategoryConfig.assignedTripIds) &&
+      matchedCategoryConfig.assignedTripIds.length > 0
+    ) {
+      if (matchedCategoryConfig.assignedTripIds.includes(String(t.id))) return true;
+    }
+
+    const tCat = (t.category || "").trim().toLowerCase();
+    const filterCat = activeFilter.trim().toLowerCase();
+
+    if (tCat === filterCat) return true;
+
+    if (filterCat === "one day trip" || filterCat === "one-day-trip") {
+      const dur = (t.duration || "").toLowerCase();
+      return dur.includes("1 day") || dur.includes("one day") || tCat.includes("one day");
+    }
+    if (filterCat === "hiking") return tCat === "hiking" || tCat.includes("hike");
+    if (filterCat === "camping") return tCat === "camping" || tCat.includes("camp");
+    if (filterCat === "trekking") return tCat === "trekking" || tCat.includes("trek");
+    if (filterCat === "mountains") return tCat === "trekking" || (t.location && t.location.includes("Gilgit"));
+    if (filterCat === "nature") return tCat === "nature trails";
+    if (filterCat === "heritage") return t.title.includes("Hunza") || t.title.includes("Heritage");
+
     return false;
   });
 
@@ -98,50 +137,31 @@ export default function ExploreTripsScreen() {
 
   useEffect(() => {
     animateCards(".gsap-card");
-  }, [activeFilter, searchQuery, filteredTrips.length]);
+  }, [activeFilter, searchQuery, filteredTrips.length, currentPage]);
+
+  const totalPages = Math.ceil(filteredTrips.length / TRIPS_PER_PAGE);
+  const paginatedTrips = filteredTrips.slice((currentPage - 1) * TRIPS_PER_PAGE, currentPage * TRIPS_PER_PAGE);
+
+  const homeCatTitles = (homeContent?.adventureCategories || []).map((c) => c.title).filter(Boolean);
+  const baseCategories = tripCategories && tripCategories.length > 0
+    ? tripCategories
+    : ["Hiking", "Camping", "Trekking", "One Day Trip", "Nature Trails", "Mountaineering", "Road Trip"];
+  const combinedCategories = Array.from(new Set([...baseCategories, ...homeCatTitles, "One Day Trip"]));
 
   const categoryFilters = [
     "All",
-    ...(tripCategories && tripCategories.length > 0
-      ? tripCategories
-      : ["Hiking", "Camping", "Trekking", "Nature Trails", "Mountaineering", "Road Trip"]),
+    ...combinedCategories,
   ];
 
-  const popularHubs = [
-    {
-      id: 1,
-      image: require("../../assets/hub1.jpg"),
-      badge: "Most Popular",
-      location: "Gilgit, Pakistan",
-      title: "Hunza Valley",
-      description: "Experience the breathtaking beauty of Hunza's mountains and valleys.",
-      duration: "3 Days",
-      difficulty: "Easy",
-      price: "PKR 40,000",
-    },
-    {
-      id: 2,
-      image: require("../../assets/hub2.jpg"),
-      badge: "Most Liked",
-      location: "Diamer, Pakistan",
-      title: "Fairy Meadows Trek",
-      description: "Journey through scenic trails leading to Nanga Parbat base camp.",
-      duration: "5 Days",
-      difficulty: "Hard",
-      price: "PKR 55,000",
-    },
-    {
-      id: 3,
-      image: require("../../assets/hub3.jpg"),
-      badge: "Best View",
-      location: "Skardu, Pakistan",
-      title: "Skardu Adventure",
-      description: "Explore Karakoram peaks, Shangrila lake and Cold Desert.",
-      duration: "7 Days",
-      difficulty: "Moderate",
-      price: "PKR 65,000",
-    },
-  ];
+  const popularHubTrips = useMemo(() => {
+    const active = (trips || []).filter((t) => t && t.status !== "DRAFT");
+    if (!active.length) return [];
+    const selected = (featuredHubTripIds || [])
+      .map((id) => active.find((t) => String(t.id) === String(id)))
+      .filter(Boolean);
+    const remaining = active.filter((t) => !selected.some((s) => String(s.id) === String(t.id)));
+    return [...selected, ...remaining].slice(0, 3);
+  }, [trips, featuredHubTripIds]);
 
   return (
     <SafeAreaView style={styles.container}>
@@ -260,13 +280,23 @@ export default function ExploreTripsScreen() {
               </View>
             ) : filteredTrips.length === 0 ? (
               <View style={{ width: "100%", paddingVertical: 50, alignItems: "center", justifyContent: "center" }}>
-                <Text style={{ fontSize: 16, fontWeight: "600", color: "#64748B" }}>
-                  No expeditions found matching your filters.
+                <Ionicons name="compass-outline" size={44} color="#94A3B8" style={{ marginBottom: 12 }} />
+                <Text style={{ fontSize: 18, fontWeight: "700", color: "#1E293B", marginBottom: 6 }}>
+                  No expeditions found in "{activeFilter}"
                 </Text>
+                <Text style={{ fontSize: 14, color: "#64748B", marginBottom: 18, textAlign: "center", maxWidth: 440 }}>
+                  There are currently no trips assigned to this category. Explore all available adventures below.
+                </Text>
+                <TouchableOpacity
+                  style={{ backgroundColor: "#0B5CAD", paddingHorizontal: 22, paddingVertical: 10, borderRadius: 22 }}
+                  onPress={() => setActiveFilter("All")}
+                >
+                  <Text style={{ color: "#FFFFFF", fontSize: 13, fontWeight: "700" }}>Explore All Trips ({trips.length}) ➔</Text>
+                </TouchableOpacity>
               </View>
             ) : (
               <View style={[styles.curatedGrid, { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", marginTop: 35 }]}>
-                {filteredTrips.map((item) => (
+                {paginatedTrips.map((item) => (
                   <View
                     key={item.id}
                     className="gsap-card interactive-card"
@@ -330,59 +360,75 @@ export default function ExploreTripsScreen() {
               </View>
             )}
 
-            {/* ================= PAGINATION CONTROL ================= */}
-            {/* ================= PAGINATION CONTROL ================= */}
-            <View style={[styles.paginationContainer, isMobile && { gap: 6 }]}>
-              {isMobile ? (
-                <>
-                  <TouchableOpacity style={styles.pageArrowBtn}>
-                    <Ionicons name="arrow-back" size={14} color="#0F172A" />
-                    <Text style={styles.pageArrowText}>Prev</Text>
-                  </TouchableOpacity>
+            {/* ================= PAGINATION CONTROL (Only shown when trips exceed 1 page) ================= */}
+            {totalPages > 1 && (
+              <View style={[styles.paginationContainer, isMobile && { gap: 6 }]}>
+                {isMobile ? (
+                  <>
+                    <TouchableOpacity
+                      style={[styles.pageArrowBtn, currentPage === 1 && { opacity: 0.4 }]}
+                      disabled={currentPage === 1}
+                      onPress={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                    >
+                      <Ionicons name="arrow-back" size={14} color="#0F172A" />
+                      <Text style={styles.pageArrowText}>Prev</Text>
+                    </TouchableOpacity>
 
-                  <View style={styles.activePageBtn}>
-                    <Text style={styles.activePageText}>1</Text>
-                  </View>
+                    <View style={styles.activePageBtn}>
+                      <Text style={styles.activePageText}>{currentPage}</Text>
+                    </View>
 
-                  <Text style={{ color: "#64748B", fontSize: 13, marginHorizontal: 4, fontWeight: "600" }}>of 12</Text>
+                    <Text style={{ color: "#64748B", fontSize: 13, marginHorizontal: 4, fontWeight: "600" }}>
+                      of {totalPages}
+                    </Text>
 
-                  <TouchableOpacity style={styles.pageArrowBtn}>
-                    <Text style={styles.pageArrowText}>Next</Text>
-                    <Ionicons name="arrow-forward" size={14} color="#0F172A" />
-                  </TouchableOpacity>
-                </>
-              ) : (
-                <>
-                  <TouchableOpacity style={styles.pageArrowBtn}>
-                    <Ionicons name="arrow-back" size={16} color="#0F172A" />
-                    <Text style={styles.pageArrowText}>Previous</Text>
-                  </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.pageArrowBtn, currentPage === totalPages && { opacity: 0.4 }]}
+                      disabled={currentPage === totalPages}
+                      onPress={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                    >
+                      <Text style={styles.pageArrowText}>Next</Text>
+                      <Ionicons name="arrow-forward" size={14} color="#0F172A" />
+                    </TouchableOpacity>
+                  </>
+                ) : (
+                  <>
+                    <TouchableOpacity
+                      style={[styles.pageArrowBtn, currentPage === 1 && { opacity: 0.4 }]}
+                      disabled={currentPage === 1}
+                      onPress={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                    >
+                      <Ionicons name="arrow-back" size={16} color="#0F172A" />
+                      <Text style={styles.pageArrowText}>Previous</Text>
+                    </TouchableOpacity>
 
-                  <TouchableOpacity style={styles.activePageBtn}>
-                    <Text style={styles.activePageText}>1</Text>
-                  </TouchableOpacity>
+                    {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => {
+                      const isActive = page === currentPage;
+                      return (
+                        <TouchableOpacity
+                          key={page}
+                          style={isActive ? styles.activePageBtn : styles.pageNumberBtn}
+                          onPress={() => setCurrentPage(page)}
+                        >
+                          <Text style={isActive ? styles.activePageText : styles.pageNumberText}>
+                            {page}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
 
-                  <TouchableOpacity style={styles.pageNumberBtn}>
-                    <Text style={styles.pageNumberText}>2</Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity style={styles.pageNumberBtn}>
-                    <Text style={styles.pageNumberText}>3</Text>
-                  </TouchableOpacity>
-
-                  <Text style={styles.pageDotsText}>......</Text>
-
-                  <TouchableOpacity style={styles.pageNumberBtn}>
-                    <Text style={styles.pageNumberText}>12</Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity style={styles.pageArrowBtn}>
-                    <Text style={styles.pageArrowText}>Next</Text>
-                    <Ionicons name="arrow-forward" size={16} color="#0F172A" />
-                  </TouchableOpacity>
-                </>
-              )}
-            </View>
+                    <TouchableOpacity
+                      style={[styles.pageArrowBtn, currentPage === totalPages && { opacity: 0.4 }]}
+                      disabled={currentPage === totalPages}
+                      onPress={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                    >
+                      <Text style={styles.pageArrowText}>Next</Text>
+                      <Ionicons name="arrow-forward" size={16} color="#0F172A" />
+                    </TouchableOpacity>
+                  </>
+                )}
+              </View>
+            )}
           </View>
         </View>
 
@@ -408,26 +454,28 @@ export default function ExploreTripsScreen() {
 
             {/* 3 Destination Cards Grid */}
             <View style={[styles.popularGrid, { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", marginTop: 35 }]}>
-              {popularHubs.map((item) => (
+              {popularHubTrips.map((item) => (
                 <TouchableOpacity
                   key={item.id}
                   className="gsap-card interactive-card"
                   style={[styles.popularCard, { width: isDesktop ? "31.5%" : isTablet ? "48%" : "100%", marginBottom: 24 }]}
-                  onPress={() => navigation.navigate("ViewTrip")}
+                  onPress={() => navigation.navigate("ViewTrip", { tripId: item.id })}
                 >
                   <ImageBackground
-                    source={item.image}
+                    source={resolveAsset(item.imageKey || item.image, "hub1.jpg")}
                     style={styles.popularCardBg}
                     imageStyle={{ borderRadius: 20 }}
                   >
                     <View style={styles.popularOverlay}>
-                      <View style={styles.popularBadge}>
-                        <Text style={styles.popularBadgeText}>{item.badge}</Text>
-                      </View>
+                      {item.badge ? (
+                        <View style={styles.popularBadge}>
+                          <Text style={styles.popularBadgeText}>{item.badge}</Text>
+                        </View>
+                      ) : null}
 
                       <View style={styles.popularCardBottom}>
                         <Text style={styles.popularCardTitle}>{item.title}</Text>
-                        <Text style={styles.popularCardDesc}>{item.description}</Text>
+                        <Text style={styles.popularCardDesc} numberOfLines={2}>{item.description}</Text>
 
                         <View style={styles.popularFooterRow}>
                           <View style={styles.footerInfoItem}>
@@ -445,13 +493,6 @@ export default function ExploreTripsScreen() {
                   </ImageBackground>
                 </TouchableOpacity>
               ))}
-            </View>
-
-            {/* Explore More Center Button */}
-            <View style={{ alignItems: "center", marginTop: 20 }}>
-              <TouchableOpacity style={styles.exploreMoreBtn} onPress={() => navigation.navigate("BrowseTrips")}>
-                <Text style={styles.exploreMoreBtnText}>Explore More</Text>
-              </TouchableOpacity>
             </View>
           </View>
         </View>
@@ -492,13 +533,6 @@ export default function ExploreTripsScreen() {
                 </View>
               </View>
             </ImageBackground>
-
-            {/* Start Exploring Center Button */}
-            <View style={{ alignItems: "center", marginTop: 30 }}>
-              <TouchableOpacity style={styles.startExploringBtn} onPress={() => navigation.navigate("BrowseTrips")}>
-                <Text style={styles.startExploringBtnText}>Start Exploring</Text>
-              </TouchableOpacity>
-            </View>
           </View>
         </View>
 

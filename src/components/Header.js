@@ -114,7 +114,7 @@ export default function Header() {
                     </TouchableOpacity>
                   )}
 
-                  {/* Profile Avatar Quick Button */}
+                  {/* Profile Avatar Quick Button (Only DP) */}
                   <TouchableOpacity
                     style={[
                       styles.desktopAvatarBtn,
@@ -123,6 +123,7 @@ export default function Header() {
                     ]}
                     onPress={handleProfilePress}
                     activeOpacity={0.8}
+                    accessibilityLabel="My Profile"
                   >
                     <Image
                       source={
@@ -131,12 +132,6 @@ export default function Header() {
                           : require("../../assets/partnerProfile.jpg")
                       }
                       style={styles.desktopAvatarImg}
-                    />
-                    <Text style={styles.desktopAvatarText}>{displayName}</Text>
-                    <Ionicons
-                      name="person-circle-outline"
-                      size={16}
-                      color="#FFFFFF"
                     />
                   </TouchableOpacity>
 
@@ -346,30 +341,22 @@ const styles = StyleSheet.create({
   },
 
   desktopAvatarBtn: {
-    flexDirection: "row",
     alignItems: "center",
-    gap: 8,
-    paddingLeft: 4,
-    paddingRight: 14,
-    paddingVertical: 4,
-    borderRadius: 24,
-    backgroundColor: "rgba(11, 92, 173, 0.4)",
-    borderWidth: 1.5,
-    borderColor: "rgba(56, 189, 248, 0.5)",
+    justifyContent: "center",
     cursor: "pointer",
+    padding: 2,
   },
 
   desktopAvatarBtnActive: {
-    backgroundColor: "#0B5CAD",
-    borderColor: "#38BDF8",
+    transform: [{ scale: 1.06 }],
   },
 
   desktopAvatarImg: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    borderWidth: 1.5,
-    borderColor: "#FFFFFF",
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    borderWidth: 2,
+    borderColor: "#38BDF8",
   },
 
   desktopAvatarText: {

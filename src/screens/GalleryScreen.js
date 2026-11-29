@@ -1,6 +1,6 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useNavigation } from "@react-navigation/native";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useMemo } from "react";
 import {
   Dimensions,
   Image,
@@ -14,6 +14,8 @@ import {
   Text,
   TouchableOpacity,
   View,
+  Modal,
+  Pressable,
 } from "react-native";
 import Footer from "../components/Footer";
 import Header from "../components/Header";
@@ -27,10 +29,20 @@ import {
 
 const { height, width } = Dimensions.get("window");
 
-export default function GalleryScreen() {
+export default function GalleryScreen({ route }) {
   const navigation = useNavigation();
-  const { gallery = [], trips = [], contactContent, socialLinks } = useData();
-  const [selectedCategory, setSelectedCategory] = useState("All");
+  const initialCategory = route?.params?.filter || route?.params?.tripTitle || "All";
+  const { gallery = [], trips = [], featuredHubTripIds = [], contactContent, socialLinks } = useData();
+  const [selectedCategory, setSelectedCategory] = useState(initialCategory);
+  const [previewIndex, setPreviewIndex] = useState(null);
+
+  useEffect(() => {
+    if (route?.params?.filter) {
+      setSelectedCategory(route.params.filter);
+    } else if (route?.params?.tripTitle) {
+      setSelectedCategory(route.params.tripTitle);
+    }
+  }, [route?.params?.filter, route?.params?.tripTitle]);
 
   const handleOpenWhatsAppChat = () => {
     const rawNumber = contactContent?.whatsapp || socialLinks?.whatsapp || "+923121578099";
@@ -78,10 +90,12 @@ export default function GalleryScreen() {
 
   // Filtering: "All" returns all gallery items, clicking a trip returns photos for that trip
   const isAllSelected = !selectedCategory || selectedCategory.trim().toLowerCase() === "all";
+  const tripIdParam = route?.params?.tripId;
   const filteredGallery = isAllSelected
     ? (gallery || [])
     : (gallery || []).filter((item) => {
       if (!item) return false;
+      if (tripIdParam && (String(item.tripId) === String(tripIdParam))) return true;
       const target = selectedCategory.trim().toLowerCase();
       const itemTrip = (item.tripTitle || "").trim().toLowerCase();
       const itemCat = (item.category || "").trim().toLowerCase();
@@ -94,7 +108,31 @@ export default function GalleryScreen() {
   const col2 = filteredGallery.filter((_, idx) => idx % 3 === 1);
   const col3 = filteredGallery.filter((_, idx) => idx % 3 === 2);
 
-  const signatureDestinations = trips.slice(0, 3);
+  const currentPreviewItem = previewIndex !== null && filteredGallery[previewIndex] ? filteredGallery[previewIndex] : null;
+
+  const handleNextPreview = () => {
+    if (filteredGallery.length === 0) return;
+    setPreviewIndex((prev) => (prev !== null && prev < filteredGallery.length - 1 ? prev + 1 : 0));
+  };
+
+  const handlePrevPreview = () => {
+    if (filteredGallery.length === 0) return;
+    setPreviewIndex((prev) => (prev !== null && prev > 0 ? prev - 1 : filteredGallery.length - 1));
+  };
+
+  const handleClosePreview = () => {
+    setPreviewIndex(null);
+  };
+
+  const signatureDestinations = useMemo(() => {
+    const active = (trips || []).filter((t) => t && t.status !== "DRAFT");
+    if (!active.length) return [];
+    const selected = (featuredHubTripIds || [])
+      .map((id) => active.find((t) => String(t.id) === String(id)))
+      .filter(Boolean);
+    const remaining = active.filter((t) => !selected.some((s) => String(s.id) === String(t.id)));
+    return [...selected, ...remaining].slice(0, 3);
+  }, [trips, featuredHubTripIds]);
 
   return (
     <SafeAreaView style={styles.container}>
@@ -128,7 +166,7 @@ export default function GalleryScreen() {
 
               <View style={{ marginTop: 30 }}>
                 <TouchableOpacity style={styles.heroButton} onPress={() => navigation.navigate("BrowseTrips")}>
-                  <Text style={styles.heroButtonText}>EXPLORE TRIPS ➔</Text>
+                  <Text style={styles.heroButtonText}>BROWSE TRIPS ➔</Text>
                 </TouchableOpacity>
               </View>
             </View>
@@ -194,48 +232,92 @@ export default function GalleryScreen() {
                 {/* Column 1 */}
                 <View style={[styles.masonryColumn, { width: "32%" }]}>
                   {col1.map((item) => (
-                    <View key={item.id} className="gsap-gallery-card interactive-card" style={styles.imageCardContainer}>
+                    <TouchableOpacity
+                      key={item.id}
+                      className="gsap-gallery-card interactive-card"
+                      style={styles.imageCardContainer}
+                      onPress={() => setPreviewIndex(filteredGallery.findIndex((g) => g.id === item.id))}
+                      activeOpacity={0.88}
+                      accessibilityRole="button"
+                      accessibilityLabel={`View ${item.title || "Photo"} in full size`}
+                    >
                       <Image source={resolveAsset(item.imageKey, "gallery1.jpg")} style={[styles.galleryImage, { height: item.height || 260 }]} />
                       <View style={styles.imageTagOverlay}>
                         <Text style={styles.imageTagText}>{item.tripTitle || item.category || "Trip Photo"}</Text>
                       </View>
-                    </View>
+                      <View style={styles.zoomHoverBadge}>
+                        <Ionicons name="scan-outline" size={15} color="#FFFFFF" />
+                      </View>
+                    </TouchableOpacity>
                   ))}
                 </View>
 
                 {/* Column 2 */}
                 <View style={[styles.masonryColumn, { width: "32%" }]}>
                   {col2.map((item) => (
-                    <View key={item.id} className="gsap-gallery-card interactive-card" style={styles.imageCardContainer}>
+                    <TouchableOpacity
+                      key={item.id}
+                      className="gsap-gallery-card interactive-card"
+                      style={styles.imageCardContainer}
+                      onPress={() => setPreviewIndex(filteredGallery.findIndex((g) => g.id === item.id))}
+                      activeOpacity={0.88}
+                      accessibilityRole="button"
+                      accessibilityLabel={`View ${item.title || "Photo"} in full size`}
+                    >
                       <Image source={resolveAsset(item.imageKey, "gallery2.jpg")} style={[styles.galleryImage, { height: item.height || 220 }]} />
                       <View style={styles.imageTagOverlay}>
                         <Text style={styles.imageTagText}>{item.tripTitle || item.category || "Trip Photo"}</Text>
                       </View>
-                    </View>
+                      <View style={styles.zoomHoverBadge}>
+                        <Ionicons name="scan-outline" size={15} color="#FFFFFF" />
+                      </View>
+                    </TouchableOpacity>
                   ))}
                 </View>
 
                 {/* Column 3 */}
                 <View style={[styles.masonryColumn, { width: "32%" }]}>
                   {col3.map((item) => (
-                    <View key={item.id} className="gsap-gallery-card interactive-card" style={styles.imageCardContainer}>
+                    <TouchableOpacity
+                      key={item.id}
+                      className="gsap-gallery-card interactive-card"
+                      style={styles.imageCardContainer}
+                      onPress={() => setPreviewIndex(filteredGallery.findIndex((g) => g.id === item.id))}
+                      activeOpacity={0.88}
+                      accessibilityRole="button"
+                      accessibilityLabel={`View ${item.title || "Photo"} in full size`}
+                    >
                       <Image source={resolveAsset(item.imageKey, "gallery3.jpg")} style={[styles.galleryImage, { height: item.height || 280 }]} />
                       <View style={styles.imageTagOverlay}>
                         <Text style={styles.imageTagText}>{item.tripTitle || item.category || "Trip Photo"}</Text>
                       </View>
-                    </View>
+                      <View style={styles.zoomHoverBadge}>
+                        <Ionicons name="scan-outline" size={15} color="#FFFFFF" />
+                      </View>
+                    </TouchableOpacity>
                   ))}
                 </View>
               </View>
             ) : (
               <View style={styles.mobileGridContainer}>
                 {filteredGallery.map((item) => (
-                  <View key={item.id} className="gsap-gallery-card interactive-card" style={[styles.mobileImageCard, isTablet && { width: "48%" }]}>
+                  <TouchableOpacity
+                    key={item.id}
+                    className="gsap-gallery-card interactive-card"
+                    style={[styles.mobileImageCard, isTablet && { width: "48%" }]}
+                    onPress={() => setPreviewIndex(filteredGallery.findIndex((g) => g.id === item.id))}
+                    activeOpacity={0.88}
+                    accessibilityRole="button"
+                    accessibilityLabel={`View ${item.title || "Photo"} in full size`}
+                  >
                     <Image source={resolveAsset(item.imageKey, "gallery1.jpg")} style={styles.mobileGalleryImage} />
                     <View style={styles.imageTagOverlay}>
                       <Text style={styles.imageTagText}>{item.tripTitle || item.category || "Trip Photo"}</Text>
                     </View>
-                  </View>
+                    <View style={styles.zoomHoverBadge}>
+                      <Ionicons name="scan-outline" size={15} color="#FFFFFF" />
+                    </View>
+                  </TouchableOpacity>
                 ))}
               </View>
             )}
@@ -342,19 +424,93 @@ export default function GalleryScreen() {
                 </View>
               </View>
             </ImageBackground>
-
-            {/* Start Exploring Center Button */}
-            <View style={{ alignItems: "center", marginTop: 30 }}>
-              <TouchableOpacity style={styles.startExploringBtn} onPress={() => navigation.navigate("BrowseTrips")}>
-                <Text style={styles.startExploringBtnText}>Start Exploring</Text>
-              </TouchableOpacity>
-            </View>
           </View>
         </View>
 
         {/* ================= FOOTER ================= */}
         <Footer />
       </ScrollView>
+
+      {/* ================= FULL SIZE PHOTO LIGHTBOX MODAL ================= */}
+      <Modal
+        visible={previewIndex !== null && !!currentPreviewItem}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={handleClosePreview}
+      >
+        <Pressable style={styles.lightboxBackdrop} onPress={handleClosePreview}>
+          <Pressable style={styles.photoLightboxBox} onPress={(e) => e.stopPropagation()}>
+            {/* Top Bar */}
+            <View style={styles.lightboxTopBar}>
+              <View style={styles.lightboxBadgeRow}>
+                <View style={styles.lightboxCategoryBadge}>
+                  <Ionicons name="compass-outline" size={14} color="#38BDF8" style={{ marginRight: 6 }} />
+                  <Text style={styles.lightboxCategoryBadgeText}>
+                    {currentPreviewItem?.category || currentPreviewItem?.tripTitle || "Gallery"}
+                  </Text>
+                </View>
+                <Text style={styles.lightboxCounterText}>
+                  {previewIndex !== null ? previewIndex + 1 : 1} / {filteredGallery.length}
+                </Text>
+              </View>
+
+              <TouchableOpacity
+                onPress={handleClosePreview}
+                style={styles.lightboxCloseBtn}
+                accessibilityRole="button"
+                accessibilityLabel="Close photo preview"
+              >
+                <Ionicons name="close" size={22} color="#FFFFFF" />
+              </TouchableOpacity>
+            </View>
+
+            {/* Main Image Area with Prev / Next Navigation */}
+            <View style={styles.lightboxMainArea}>
+              {filteredGallery.length > 1 && (
+                <TouchableOpacity
+                  onPress={handlePrevPreview}
+                  style={[styles.navArrowBtn, styles.navArrowLeft]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Previous photo"
+                >
+                  <Ionicons name="chevron-back" size={24} color="#FFFFFF" />
+                </TouchableOpacity>
+              )}
+
+              <View style={styles.lightboxImageWrapper}>
+                {currentPreviewItem && (
+                  <Image
+                    source={resolveAsset(currentPreviewItem.imageKey, "gallery1.jpg")}
+                    style={styles.lightboxFullImage}
+                    resizeMode="contain"
+                  />
+                )}
+              </View>
+
+              {filteredGallery.length > 1 && (
+                <TouchableOpacity
+                  onPress={handleNextPreview}
+                  style={[styles.navArrowBtn, styles.navArrowRight]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Next photo"
+                >
+                  <Ionicons name="chevron-forward" size={24} color="#FFFFFF" />
+                </TouchableOpacity>
+              )}
+            </View>
+
+            {/* Bottom Caption Bar */}
+            <View style={styles.lightboxBottomBar}>
+              <Text style={styles.lightboxPhotoTitle} numberOfLines={1}>
+                {currentPreviewItem?.title || currentPreviewItem?.tripTitle || "Aces Adventure Gallery"}
+              </Text>
+              <Text style={styles.lightboxPhotoSub}>
+                Tap anywhere outside or click ✕ to close • Use arrows to browse photos
+              </Text>
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -1068,5 +1224,150 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "800",
     color: "#FFFFFF",
+  },
+
+  /* FULL SIZE PHOTO LIGHTBOX MODAL */
+  zoomHoverBadge: {
+    position: "absolute",
+    top: 12,
+    right: 12,
+    backgroundColor: "rgba(15, 23, 42, 0.65)",
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+
+  lightboxBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(10, 15, 29, 0.94)",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 16,
+  },
+
+  photoLightboxBox: {
+    width: "100%",
+    maxWidth: 960,
+    maxHeight: "92%",
+    backgroundColor: "#0B1120",
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: "rgba(255, 255, 255, 0.12)",
+    overflow: "hidden",
+    flexDirection: "column",
+  },
+
+  lightboxTopBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 20,
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: "rgba(255, 255, 255, 0.08)",
+  },
+
+  lightboxBadgeRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+
+  lightboxCategoryBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "rgba(56, 189, 248, 0.12)",
+    borderColor: "rgba(56, 189, 248, 0.3)",
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 16,
+  },
+
+  lightboxCategoryBadgeText: {
+    color: "#38BDF8",
+    fontSize: 12,
+    fontWeight: "700",
+    letterSpacing: 0.5,
+  },
+
+  lightboxCounterText: {
+    color: "#94A3B8",
+    fontSize: 13,
+    fontWeight: "600",
+  },
+
+  lightboxCloseBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: "rgba(255, 255, 255, 0.1)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+
+  lightboxMainArea: {
+    position: "relative",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    minHeight: 380,
+    maxHeight: 560,
+    backgroundColor: "#060913",
+  },
+
+  lightboxImageWrapper: {
+    width: "100%",
+    height: 480,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+
+  lightboxFullImage: {
+    width: "100%",
+    height: "100%",
+  },
+
+  navArrowBtn: {
+    position: "absolute",
+    zIndex: 10,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: "rgba(15, 23, 42, 0.75)",
+    borderWidth: 1,
+    borderColor: "rgba(255, 255, 255, 0.2)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+
+  navArrowLeft: {
+    left: 16,
+  },
+
+  navArrowRight: {
+    right: 16,
+  },
+
+  lightboxBottomBar: {
+    paddingHorizontal: 20,
+    paddingVertical: 14,
+    borderTopWidth: 1,
+    borderTopColor: "rgba(255, 255, 255, 0.08)",
+    backgroundColor: "#0B1120",
+  },
+
+  lightboxPhotoTitle: {
+    color: "#FFFFFF",
+    fontSize: 16,
+    fontWeight: "700",
+    marginBottom: 4,
+  },
+
+  lightboxPhotoSub: {
+    color: "#64748B",
+    fontSize: 12,
   },
 });

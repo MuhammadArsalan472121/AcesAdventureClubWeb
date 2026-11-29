@@ -16,6 +16,8 @@ import Sidebar from '../components/Sidebar';
 import TopBar from '../components/TopBar';
 import { useNavigation } from '@react-navigation/native';
 import { useData, resolveAsset, ASSET_MAP } from '../context/DataContext';
+import { pickImageFromDevice, uploadImageToFirebaseStorage } from '../utils/imageUpload';
+import Ionicons from '@expo/vector-icons/Ionicons';
 
 const PRESET_IMAGES = [
   { key: 'hunza.jpg', label: 'Hunza Valley' },
@@ -118,7 +120,46 @@ export default function ManageTripsScreen() {
     numberOfBuses: '1',
     additionalServices: [] as string[],
     imageKey: 'hunza.jpg',
+    aboutImageKey: 'aboutTrip.jpg',
+    captureMoment1: '',
+    captureMoment2: '',
+    captureMoment3: '',
+    itineraryDays: [] as any[],
   });
+
+  const [uploadingImageField, setUploadingImageField] = useState<string | null>(null);
+
+  const handlePickAndUploadTripImage = async (fieldKey: string) => {
+    try {
+      setUploadingImageField(fieldKey);
+      const res = await pickImageFromDevice({ maxDimension: 1200, quality: 75 });
+      if (res && res.dataUrl) {
+        // Immediate preview so user sees the image right away
+        setFormData((prev: any) => ({
+          ...prev,
+          [fieldKey]: res.dataUrl,
+        }));
+
+        // Background / fast attempt to upload to Firebase Storage
+        uploadImageToFirebaseStorage(res.dataUrl, 'trip_images')
+          .then((downloadUrl) => {
+            if (downloadUrl && downloadUrl.startsWith('http')) {
+              setFormData((prev: any) => ({
+                ...prev,
+                [fieldKey]: downloadUrl,
+              }));
+            }
+          })
+          .catch((err) => {
+            console.log('Firebase storage upload skipped, preserved dataUrl:', err?.message);
+          });
+      }
+    } catch (err) {
+      console.warn('Error picking image for trip:', err);
+    } finally {
+      setUploadingImageField(null);
+    }
+  };
 
   const handleOpenAddModal = () => {
     setEditingTripId(null);
@@ -130,9 +171,9 @@ export default function ManageTripsScreen() {
     setFormData({
       title: '',
       location: 'Northern Areas, Pakistan',
-      duration: '5 Days',
+      duration: '1 Day',
       difficulty: 'Moderate',
-      price: 'PKR 45,000',
+      price: 'PKR 4,000',
       badge: activeBadges[0] || 'Featured',
       category: activeCategories[0] || 'Hiking',
       status: 'UPCOMING',
@@ -146,6 +187,26 @@ export default function ManageTripsScreen() {
       numberOfBuses: '1',
       additionalServices: [] as string[],
       imageKey: 'hunza.jpg',
+      aboutImageKey: 'aboutTrip.jpg',
+      captureMoment1: '',
+      captureMoment2: '',
+      captureMoment3: '',
+      itineraryDays: [
+        {
+          dayNumber: 1,
+          dayLabel: 'Day 1',
+          departureTime: '6:00 AM',
+          returnTime: '8:00 PM',
+          destinations: [
+            { name: 'Ayubia', desc: 'Scenic mountain stop and nature walks', time: '8:30 AM', aboutSpot: 'Chairlift • Pine Trails • 8,000 ft' },
+            { name: 'Ayubia Tunnel', desc: 'Historic mountain tunnel walkthrough', time: '10:00 AM', aboutSpot: 'Historic 1891 Tunnel • Photo Walk' },
+            { name: 'Pipeline Track', desc: 'Serene pine forest nature trek', time: '11:30 AM', aboutSpot: '4 km Pine Nature Trail • Moderate Trek' },
+            { name: 'Dunga Gali', desc: 'Panoramic valley vistas and fresh air', time: '1:30 PM', aboutSpot: 'Pine Valley Views • Refreshment Stop' },
+            { name: 'Nathia Gali', desc: 'Vibrant local bazaar and viewpoints', time: '3:30 PM', aboutSpot: 'Local Bazaar & Viewpoints' },
+            { name: 'Wonderland Park', desc: 'Fun activities, entertainment, and evening gathering', time: '5:30 PM', aboutSpot: 'Outdoor Activities & Bonfire' },
+          ],
+        },
+      ],
     });
     setModalVisible(true);
   };
@@ -157,10 +218,49 @@ export default function ManageTripsScreen() {
     setBusesDropdownOpen(false);
     setNewCategoryInput('');
     setNewBadgeInput('');
+
+    // Prepopulate itineraryDays if available, otherwise construct from trip.itinerary
+    let initialDays: any[] = [];
+    if (Array.isArray(trip.itineraryDays) && trip.itineraryDays.length > 0) {
+      initialDays = JSON.parse(JSON.stringify(trip.itineraryDays));
+    } else if (Array.isArray(trip.itinerary) && trip.itinerary.length > 0) {
+      initialDays = [
+        {
+          dayNumber: 1,
+          dayLabel: 'Day 1',
+          departureTime: '6:00 AM',
+          returnTime: '8:00 PM',
+          destinations: trip.itinerary.map((item: any) => ({
+            name: item.title || item.name || '',
+            desc: item.desc || item.description || '',
+            time: item.time || '',
+            aboutSpot: item.aboutSpot || item.about || '',
+          })),
+        },
+      ];
+    } else {
+      initialDays = [
+        {
+          dayNumber: 1,
+          dayLabel: 'Day 1',
+          departureTime: '6:00 AM',
+          returnTime: '8:00 PM',
+          destinations: [
+            { name: 'Ayubia', desc: 'Scenic mountain stop', time: '8:30 AM' },
+            { name: 'Ayubia Tunnel', desc: 'Historic mountain tunnel', time: '10:00 AM' },
+            { name: 'Pipeline Track', desc: 'Serene pine forest trek', time: '11:30 AM' },
+            { name: 'Dunga Gali', desc: 'Panoramic valley views', time: '1:30 PM' },
+            { name: 'Nathia Gali', desc: 'Vibrant local bazaar', time: '3:30 PM' },
+            { name: 'Wonderland Park', desc: 'Fun activities & gathering', time: '5:30 PM' },
+          ],
+        },
+      ];
+    }
+
     setFormData({
       title: trip.title || '',
       location: trip.location || '',
-      duration: trip.duration || '5 Days',
+      duration: trip.duration || `${initialDays.length} ${initialDays.length === 1 ? 'Day' : 'Days'}`,
       difficulty: trip.difficulty || 'Easy',
       price: trip.price || 'PKR 40,000',
       badge: trip.badge || '',
@@ -176,6 +276,11 @@ export default function ManageTripsScreen() {
       numberOfBuses: trip.numberOfBuses || '1',
       additionalServices: Array.isArray(trip.additionalServices) ? trip.additionalServices : [],
       imageKey: trip.imageKey || 'hunza.jpg',
+      aboutImageKey: trip.aboutImageKey || trip.imageKey || 'aboutTrip.jpg',
+      captureMoment1: trip.captureMoment1 || '',
+      captureMoment2: trip.captureMoment2 || '',
+      captureMoment3: trip.captureMoment3 || '',
+      itineraryDays: initialDays,
     });
     setModalVisible(true);
   };
@@ -190,16 +295,50 @@ export default function ManageTripsScreen() {
     if (formData.difficulty === 'Moderate') diffColor = '#F59E0B';
     if (formData.difficulty === 'Hard') diffColor = '#EF4444';
 
+    // Flatten itineraryDays into itinerary array for backward compatibility
+    const flatItinerary: any[] = [];
+    (formData.itineraryDays || []).forEach((dayPlan: any, dIdx: number) => {
+      if (dayPlan.departureTime) {
+        flatItinerary.push({
+          day: dayPlan.dayLabel || `DAY ${dIdx + 1}`,
+          title: `${dayPlan.departureTime} – Departure`,
+          desc: `Departure for ${dayPlan.dayLabel || `Day ${dIdx + 1}`} adventure.`,
+          time: dayPlan.departureTime,
+          imageKey: 'featured1.jpg',
+        });
+      }
+      (dayPlan.destinations || []).forEach((dest: any, destIdx: number) => {
+        flatItinerary.push({
+          day: `STOP ${destIdx + 1}`,
+          title: dest.name || dest.title || `Stop ${destIdx + 1}`,
+          desc: dest.desc || dest.description || 'Scheduled destination on trail.',
+          time: dest.time || '',
+          aboutSpot: dest.aboutSpot || dest.about || '',
+          about: dest.aboutSpot || dest.about || '',
+        });
+      });
+      if (dayPlan.returnTime) {
+        flatItinerary.push({
+          day: 'RETURN',
+          title: `${dayPlan.returnTime} – Return`,
+          desc: `Return and wrap up of ${dayPlan.dayLabel || `Day ${dIdx + 1}`}.`,
+          time: dayPlan.returnTime,
+          imageKey: 'featured3.jpg',
+        });
+      }
+    });
+
+    const payload = {
+      ...formData,
+      difficultyColor: diffColor,
+      itinerary: flatItinerary,
+      itineraryDays: formData.itineraryDays || [],
+    };
+
     if (editingTripId) {
-      updateTrip(editingTripId, {
-        ...formData,
-        difficultyColor: diffColor,
-      });
+      updateTrip(editingTripId, payload);
     } else {
-      addTrip({
-        ...formData,
-        difficultyColor: diffColor,
-      });
+      addTrip(payload);
     }
     setModalVisible(false);
   };
@@ -246,16 +385,19 @@ export default function ManageTripsScreen() {
           contentContainerStyle={styles.content}
           showsVerticalScrollIndicator={false}
         >
-          {/* Header */}
-          <View style={styles.headerRow}>
-            <View>
-              <Text style={styles.title}>Trips Manager</Text>
+          {/* Consistent Hero Banner */}
+          <View style={styles.heroBanner}>
+            <View style={styles.heroLeft}>
+              <View style={styles.heroBadgeRow}>
+                <Text style={styles.heroBadgePill}>🏔️ EXPEDITION PACKAGES & CATALOG</Text>
+              </View>
+              <Text style={styles.title}>Trips & Expeditions Manager</Text>
               <Text style={styles.subtitle}>
                 Add, edit, delete, and control all trip packages displayed across the public website.
               </Text>
             </View>
 
-            <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
+            <View style={styles.heroActionsRow}>
               <TouchableOpacity
                 style={styles.sortDaysBtn}
                 onPress={() => setSortByDays(sortByDays === 'ASC' ? 'DESC' : 'ASC')}
@@ -1101,76 +1243,475 @@ export default function ManageTripsScreen() {
                   />
                 </View>
 
-                {/* Image Selection Presets */}
-                <View style={styles.formGroup}>
-                  <View style={[styles.formLabelRow, { marginBottom: 8 }]}>
-                    <Text style={styles.formLabel}>TRIP IMAGES (COVER + GALLERY)</Text>
+                {/* ================= ADVENTURE TIMELINE BUILDER (MULTI-DAY) ================= */}
+                <View style={[styles.formGroup, { marginTop: 15, padding: 18, backgroundColor: '#F8FAFC', borderRadius: 16, borderWidth: 1, borderColor: '#E2E8F0' }]}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                    <View>
+                      <Text style={[styles.formLabel, { color: '#0B5CAD', fontSize: 13, fontWeight: '800', marginBottom: 2 }]}>
+                        ADVENTURE TIMELINE BUILDER
+                      </Text>
+                      <Text style={{ fontSize: 11, color: '#64748B' }}>
+                        Configure multi-day schedules with departure, stops/destinations, and return times
+                      </Text>
+                    </View>
+
                     <TouchableOpacity
-                      style={styles.addImageBtn}
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        backgroundColor: '#0B5CAD',
+                        paddingHorizontal: 14,
+                        paddingVertical: 7,
+                        borderRadius: 18,
+                        cursor: 'pointer',
+                      }}
                       onPress={() => {
-                        if (typeof document !== 'undefined') {
-                          const input = document.createElement('input');
-                          input.type = 'file';
-                          input.accept = 'image/*';
-                          input.onchange = (e: any) => {
-                            const file = e.target?.files?.[0];
-                            if (file) {
-                              const reader = new FileReader();
-                              reader.onload = (ev) => {
-                                const dataUrl = ev.target?.result as string;
-                                if (dataUrl) {
-                                  setFormData((prev: any) => ({ ...prev, imageKey: dataUrl }));
-                                }
-                              };
-                              reader.readAsDataURL(file);
-                            }
-                          };
-                          input.click();
-                        }
+                        const currentDays = formData.itineraryDays || [];
+                        const nextDayNum = currentDays.length + 1;
+                        const newDay = {
+                          dayNumber: nextDayNum,
+                          dayLabel: `Day ${nextDayNum}`,
+                          departureTime: '7:00 AM',
+                          returnTime: '8:00 PM',
+                          destinations: [
+                            { name: 'Morning Scenic Spot', desc: 'Sightseeing and morning exploration', time: '9:00 AM' },
+                            { name: 'Afternoon Trail Point', desc: 'Guided trek and photography break', time: '1:00 PM' },
+                          ],
+                        };
+                        const updatedDays = [...currentDays, newDay];
+                        setFormData({
+                          ...formData,
+                          itineraryDays: updatedDays,
+                          duration: `${updatedDays.length} ${updatedDays.length === 1 ? 'Day' : 'Days'}`,
+                        });
                       }}
                     >
-                      <Text style={styles.addImageBtnText}>📁 Add New Image</Text>
+                      <Ionicons name="add-circle-outline" size={16} color="#FFFFFF" style={{ marginRight: 6 }} />
+                      <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '700' }}>+ Add Day</Text>
                     </TouchableOpacity>
                   </View>
 
-                  <Text style={[styles.formLabel, { fontSize: 11, color: '#64748B', marginBottom: 8, marginTop: -4 }]}>
-                    Choose a preset cover image or upload a custom image file
+                  {/* Day by Day Cards */}
+                  {(formData.itineraryDays || []).map((dayPlan: any, dIdx: number) => (
+                    <View
+                      key={dIdx}
+                      style={{
+                        backgroundColor: '#FFFFFF',
+                        borderRadius: 14,
+                        padding: 16,
+                        marginBottom: 16,
+                        borderWidth: 1,
+                        borderColor: '#E2E8F0',
+                      }}
+                    >
+                      {/* Day Header Row */}
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                          <View style={{ backgroundColor: '#0B5CAD', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 }}>
+                            <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '800' }}>DAY {dIdx + 1}</Text>
+                          </View>
+                          <TextInput
+                            style={[styles.formInput, { height: 34, width: 130, paddingVertical: 4, fontSize: 12, fontWeight: '700' }]}
+                            value={dayPlan.dayLabel || `Day ${dIdx + 1}`}
+                            onChangeText={(text) => {
+                              const updated = [...formData.itineraryDays];
+                              updated[dIdx] = { ...updated[dIdx], dayLabel: text };
+                              setFormData({ ...formData, itineraryDays: updated });
+                            }}
+                            placeholder="e.g. Day 1"
+                          />
+                        </View>
+
+                        {formData.itineraryDays.length > 1 && (
+                          <TouchableOpacity
+                            onPress={() => {
+                              const updated = formData.itineraryDays.filter((_: any, idx: number) => idx !== dIdx);
+                              setFormData({
+                                ...formData,
+                                itineraryDays: updated,
+                                duration: `${updated.length} ${updated.length === 1 ? 'Day' : 'Days'}`,
+                              });
+                            }}
+                            style={{ padding: 4, cursor: 'pointer' }}
+                          >
+                            <Ionicons name="trash-outline" size={18} color="#EF4444" />
+                          </TouchableOpacity>
+                        )}
+                      </View>
+
+                      {/* Departure and Return Times Row */}
+                      <View style={{ flexDirection: 'row', gap: 12, marginBottom: 14 }}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={[styles.formLabel, { fontSize: 11, color: '#0B5CAD', marginBottom: 4 }]}>
+                            DEPARTURE TIME
+                          </Text>
+                          <TextInput
+                            style={[styles.formInput, { height: 38, fontSize: 12 }]}
+                            value={dayPlan.departureTime || ''}
+                            onChangeText={(text) => {
+                              const updated = [...formData.itineraryDays];
+                              updated[dIdx] = { ...updated[dIdx], departureTime: text };
+                              setFormData({ ...formData, itineraryDays: updated });
+                            }}
+                            placeholder="e.g. 6:00 AM"
+                            placeholderTextColor="#94A3B8"
+                          />
+                        </View>
+
+                        <View style={{ flex: 1 }}>
+                          <Text style={[styles.formLabel, { fontSize: 11, color: '#059669', marginBottom: 4 }]}>
+                            RETURN TIME
+                          </Text>
+                          <TextInput
+                            style={[styles.formInput, { height: 38, fontSize: 12 }]}
+                            value={dayPlan.returnTime || ''}
+                            onChangeText={(text) => {
+                              const updated = [...formData.itineraryDays];
+                              updated[dIdx] = { ...updated[dIdx], returnTime: text };
+                              setFormData({ ...formData, itineraryDays: updated });
+                            }}
+                            placeholder="e.g. 8:00 PM"
+                            placeholderTextColor="#94A3B8"
+                          />
+                        </View>
+                      </View>
+
+                      {/* Destinations Sub-List */}
+                      <View style={{ borderTopWidth: 1, borderTopColor: '#F1F5F9', paddingTop: 12 }}>
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                          <Text style={{ fontSize: 11, fontWeight: '700', color: '#475569' }}>
+                            DESTINATIONS & STOPS ({dayPlan.destinations?.length || 0})
+                          </Text>
+                          <TouchableOpacity
+                            onPress={() => {
+                              const updated = [...formData.itineraryDays];
+                              const currentDest = updated[dIdx].destinations || [];
+                              updated[dIdx].destinations = [
+                                ...currentDest,
+                                { name: '', desc: '', time: '' },
+                              ];
+                              setFormData({ ...formData, itineraryDays: updated });
+                            }}
+                            style={{ flexDirection: 'row', alignItems: 'center', cursor: 'pointer' }}
+                          >
+                            <Ionicons name="add" size={14} color="#0B5CAD" />
+                            <Text style={{ fontSize: 11, color: '#0B5CAD', fontWeight: '700', marginLeft: 2 }}>+ Add Stop</Text>
+                          </TouchableOpacity>
+                        </View>
+
+                        {(dayPlan.destinations || []).map((dest: any, destIdx: number) => (
+                          <View
+                            key={destIdx}
+                            style={{
+                              backgroundColor: '#F8FAFC',
+                              borderRadius: 10,
+                              padding: 10,
+                              marginBottom: 8,
+                              borderWidth: 1,
+                              borderColor: '#E2E8F0',
+                            }}
+                          >
+                            {/* Row 1: Stop Number + Destination Name + Time + Reorder/Delete */}
+                            <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', marginBottom: 6 }}>
+                              <View style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: '#0B5CAD', justifyContent: 'center', alignItems: 'center' }}>
+                                <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '800' }}>{destIdx + 1}</Text>
+                              </View>
+
+                              {/* Destination Name */}
+                              <TextInput
+                                style={[styles.formInput, { flex: 2, height: 32, fontSize: 12, paddingVertical: 4 }]}
+                                value={dest.name || ''}
+                                onChangeText={(text) => {
+                                  const updated = [...formData.itineraryDays];
+                                  updated[dIdx].destinations[destIdx].name = text;
+                                  setFormData({ ...formData, itineraryDays: updated });
+                                }}
+                                placeholder="Destination Name (e.g. Ayubia Tunnel)"
+                                placeholderTextColor="#94A3B8"
+                              />
+
+                              {/* Stop Time */}
+                              <TextInput
+                                style={[styles.formInput, { flex: 1, height: 32, fontSize: 11, paddingVertical: 4 }]}
+                                value={dest.time || ''}
+                                onChangeText={(text) => {
+                                  const updated = [...formData.itineraryDays];
+                                  updated[dIdx].destinations[destIdx].time = text;
+                                  setFormData({ ...formData, itineraryDays: updated });
+                                }}
+                                placeholder="Time (e.g. 10:00 AM)"
+                                placeholderTextColor="#94A3B8"
+                              />
+
+                              {/* Reorder Buttons */}
+                              <View style={{ flexDirection: 'row', gap: 2 }}>
+                                {destIdx > 0 && (
+                                  <TouchableOpacity
+                                    onPress={() => {
+                                      const updated = [...formData.itineraryDays];
+                                      const arr = [...updated[dIdx].destinations];
+                                      const tmp = arr[destIdx];
+                                      arr[destIdx] = arr[destIdx - 1];
+                                      arr[destIdx - 1] = tmp;
+                                      updated[dIdx].destinations = arr;
+                                      setFormData({ ...formData, itineraryDays: updated });
+                                    }}
+                                    style={{ padding: 4 }}
+                                  >
+                                    <Ionicons name="arrow-up" size={14} color="#64748B" />
+                                  </TouchableOpacity>
+                                )}
+                                {destIdx < (dayPlan.destinations || []).length - 1 && (
+                                  <TouchableOpacity
+                                    onPress={() => {
+                                      const updated = [...formData.itineraryDays];
+                                      const arr = [...updated[dIdx].destinations];
+                                      const tmp = arr[destIdx];
+                                      arr[destIdx] = arr[destIdx + 1];
+                                      arr[destIdx + 1] = tmp;
+                                      updated[dIdx].destinations = arr;
+                                      setFormData({ ...formData, itineraryDays: updated });
+                                    }}
+                                    style={{ padding: 4 }}
+                                  >
+                                    <Ionicons name="arrow-down" size={14} color="#64748B" />
+                                  </TouchableOpacity>
+                                )}
+                                <TouchableOpacity
+                                  onPress={() => {
+                                    const updated = [...formData.itineraryDays];
+                                    updated[dIdx].destinations = updated[dIdx].destinations.filter((_: any, idx: number) => idx !== destIdx);
+                                    setFormData({ ...formData, itineraryDays: updated });
+                                  }}
+                                  style={{ padding: 4 }}
+                                >
+                                  <Ionicons name="close-circle-outline" size={16} color="#EF4444" />
+                                </TouchableOpacity>
+                              </View>
+                            </View>
+
+                            {/* Row 2: About / Highlights Pill Input */}
+                            <TextInput
+                              style={[styles.formInput, { height: 30, fontSize: 11, paddingVertical: 4, backgroundColor: '#FFFFFF' }]}
+                              value={dest.aboutSpot || ''}
+                              onChangeText={(text) => {
+                                const updated = [...formData.itineraryDays];
+                                updated[dIdx].destinations[destIdx].aboutSpot = text;
+                                setFormData({ ...formData, itineraryDays: updated });
+                              }}
+                              placeholder="About / Highlights (e.g. Historic Tunnel • 4km Trail • Scenic Viewpoint)"
+                              placeholderTextColor="#94A3B8"
+                            />
+                          </View>
+                        ))}
+                      </View>
+                    </View>
+                  ))}
+                </View>
+
+                {/* ================= INDIVIDUAL IMAGE CONTROLS FOR VIEW TRIP DETAILS ================= */}
+                <View style={[styles.formGroup, { marginTop: 15, padding: 18, backgroundColor: '#F8FAFC', borderRadius: 16, borderWidth: 1, borderColor: '#E2E8F0' }]}>
+                  <Text style={[styles.formLabel, { color: '#0B5CAD', fontSize: 13, fontWeight: '800', marginBottom: 2 }]}>
+                    INDIVIDUAL IMAGE CONTROLS (VIEW TRIP DETAILS)
+                  </Text>
+                  <Text style={{ fontSize: 11, color: '#64748B', marginBottom: 16 }}>
+                    Manage every image displayed throughout the trip details screen with dedicated upload and preview controls.
                   </Text>
 
-                  <View style={styles.presetGrid}>
-                    {PRESET_IMAGES.map((preset) => (
+                  {/* Slot 1: Main Cover Image */}
+                  <View style={{ backgroundColor: '#FFFFFF', borderRadius: 12, padding: 14, marginBottom: 14, borderWidth: 1, borderColor: '#E2E8F0' }}>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: '#1E293B' }}>1. Main Cover Image</Text>
                       <TouchableOpacity
-                        key={preset.key}
-                        style={[
-                          styles.presetBtn,
-                          formData.imageKey === preset.key && styles.activePresetBtn,
-                        ]}
-                        onPress={() => setFormData({ ...formData, imageKey: preset.key })}
+                        style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#0B5CAD', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16 }}
+                        onPress={() => handlePickAndUploadTripImage('imageKey')}
+                        disabled={uploadingImageField === 'imageKey'}
                       >
-                        <Image
-                          source={resolveAsset(preset.key)}
-                          style={styles.presetImg}
-                        />
-                        <Text
-                          style={[
-                            styles.presetLabel,
-                            formData.imageKey === preset.key && styles.activePresetLabel,
-                          ]}
-                          numberOfLines={1}
-                        >
-                          {preset.label}
-                        </Text>
+                        {uploadingImageField === 'imageKey' ? (
+                          <ActivityIndicator size="small" color="#FFFFFF" />
+                        ) : (
+                          <>
+                            <Ionicons name="cloud-upload-outline" size={14} color="#FFFFFF" style={{ marginRight: 4 }} />
+                            <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '700' }}>Upload Cover</Text>
+                          </>
+                        )}
                       </TouchableOpacity>
-                    ))}
+                    </View>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                      <Image source={resolveAsset(formData.imageKey, 'hunza.jpg')} style={{ width: 80, height: 50, borderRadius: 8, borderWidth: 1, borderColor: '#CBD5E1' }} />
+                      <View style={{ flex: 1 }}>
+                        <TextInput
+                          style={[styles.formInput, { height: 34, fontSize: 11, paddingVertical: 4 }]}
+                          placeholder="Preset name (hunza.jpg) or image URL"
+                          placeholderTextColor="#94A3B8"
+                          value={formData.imageKey.startsWith('data:') ? '(Uploaded Base64 image)' : formData.imageKey}
+                          onChangeText={(t) => setFormData({ ...formData, imageKey: t })}
+                        />
+                      </View>
+                    </View>
                   </View>
 
-                  <TextInput
-                    style={[styles.formInput, { marginTop: 8 }]}
-                    placeholder="Custom image file (hunza.jpg) or web image URL (https://...)"
-                    placeholderTextColor="#94A3B8"
-                    value={formData.imageKey.startsWith('data:') ? '(Uploaded image)' : formData.imageKey}
-                    onChangeText={(t) => setFormData({ ...formData, imageKey: t })}
-                  />
+                  {/* Slot 2: Full Experience Section Image */}
+                  <View style={{ backgroundColor: '#FFFFFF', borderRadius: 12, padding: 14, marginBottom: 14, borderWidth: 1, borderColor: '#E2E8F0' }}>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: '#1E293B' }}>2. Full Experience Section Image</Text>
+                      <TouchableOpacity
+                        style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#0B5CAD', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16 }}
+                        onPress={() => handlePickAndUploadTripImage('aboutImageKey')}
+                        disabled={uploadingImageField === 'aboutImageKey'}
+                      >
+                        {uploadingImageField === 'aboutImageKey' ? (
+                          <ActivityIndicator size="small" color="#FFFFFF" />
+                        ) : (
+                          <>
+                            <Ionicons name="cloud-upload-outline" size={14} color="#FFFFFF" style={{ marginRight: 4 }} />
+                            <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '700' }}>Upload Image</Text>
+                          </>
+                        )}
+                      </TouchableOpacity>
+                    </View>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                      <Image source={resolveAsset(formData.aboutImageKey || formData.imageKey, 'aboutTrip.jpg')} style={{ width: 80, height: 50, borderRadius: 8, borderWidth: 1, borderColor: '#CBD5E1' }} />
+                      <View style={{ flex: 1 }}>
+                        <TextInput
+                          style={[styles.formInput, { height: 34, fontSize: 11, paddingVertical: 4 }]}
+                          placeholder="Image file or URL for Full Experience section"
+                          placeholderTextColor="#94A3B8"
+                          value={formData.aboutImageKey?.startsWith('data:') ? '(Uploaded Base64 image)' : (formData.aboutImageKey || '')}
+                          onChangeText={(t) => setFormData({ ...formData, aboutImageKey: t })}
+                        />
+                      </View>
+                    </View>
+                  </View>
+
+                  {/* Slot 3: Capture Moments Image 1 */}
+                  <View style={{ backgroundColor: '#FFFFFF', borderRadius: 12, padding: 14, marginBottom: 14, borderWidth: 1, borderColor: '#E2E8F0' }}>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: '#1E293B' }}>3. Capture Moments Image 1 (Left Tall)</Text>
+                      <View style={{ flexDirection: 'row', gap: 6 }}>
+                        {formData.captureMoment1 ? (
+                          <TouchableOpacity
+                            style={{ backgroundColor: '#F1F5F9', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 12 }}
+                            onPress={() => setFormData({ ...formData, captureMoment1: '' })}
+                          >
+                            <Text style={{ color: '#64748B', fontSize: 11 }}>Reset</Text>
+                          </TouchableOpacity>
+                        ) : null}
+                        <TouchableOpacity
+                          style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#0B5CAD', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16 }}
+                          onPress={() => handlePickAndUploadTripImage('captureMoment1')}
+                          disabled={uploadingImageField === 'captureMoment1'}
+                        >
+                          {uploadingImageField === 'captureMoment1' ? (
+                            <ActivityIndicator size="small" color="#FFFFFF" />
+                          ) : (
+                            <>
+                              <Ionicons name="cloud-upload-outline" size={14} color="#FFFFFF" style={{ marginRight: 4 }} />
+                              <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '700' }}>Upload Photo</Text>
+                            </>
+                          )}
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                      <Image source={resolveAsset(formData.captureMoment1 || formData.imageKey, 'hunza.jpg')} style={{ width: 80, height: 50, borderRadius: 8, borderWidth: 1, borderColor: '#CBD5E1' }} />
+                      <View style={{ flex: 1 }}>
+                        <TextInput
+                          style={[styles.formInput, { height: 34, fontSize: 11, paddingVertical: 4 }]}
+                          placeholder="Image URL or leave empty for dynamic gallery rotation"
+                          placeholderTextColor="#94A3B8"
+                          value={formData.captureMoment1?.startsWith('data:') ? '(Uploaded Base64 image)' : (formData.captureMoment1 || '')}
+                          onChangeText={(t) => setFormData({ ...formData, captureMoment1: t })}
+                        />
+                      </View>
+                    </View>
+                  </View>
+
+                  {/* Slot 4: Capture Moments Image 2 */}
+                  <View style={{ backgroundColor: '#FFFFFF', borderRadius: 12, padding: 14, marginBottom: 14, borderWidth: 1, borderColor: '#E2E8F0' }}>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: '#1E293B' }}>4. Capture Moments Image 2 (Top Square 1)</Text>
+                      <View style={{ flexDirection: 'row', gap: 6 }}>
+                        {formData.captureMoment2 ? (
+                          <TouchableOpacity
+                            style={{ backgroundColor: '#F1F5F9', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 12 }}
+                            onPress={() => setFormData({ ...formData, captureMoment2: '' })}
+                          >
+                            <Text style={{ color: '#64748B', fontSize: 11 }}>Reset</Text>
+                          </TouchableOpacity>
+                        ) : null}
+                        <TouchableOpacity
+                          style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#0B5CAD', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16 }}
+                          onPress={() => handlePickAndUploadTripImage('captureMoment2')}
+                          disabled={uploadingImageField === 'captureMoment2'}
+                        >
+                          {uploadingImageField === 'captureMoment2' ? (
+                            <ActivityIndicator size="small" color="#FFFFFF" />
+                          ) : (
+                            <>
+                              <Ionicons name="cloud-upload-outline" size={14} color="#FFFFFF" style={{ marginRight: 4 }} />
+                              <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '700' }}>Upload Photo</Text>
+                            </>
+                          )}
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                      <Image source={resolveAsset(formData.captureMoment2 || 'hub2.jpg', 'hub2.jpg')} style={{ width: 80, height: 50, borderRadius: 8, borderWidth: 1, borderColor: '#CBD5E1' }} />
+                      <View style={{ flex: 1 }}>
+                        <TextInput
+                          style={[styles.formInput, { height: 34, fontSize: 11, paddingVertical: 4 }]}
+                          placeholder="Image URL or leave empty for dynamic gallery rotation"
+                          placeholderTextColor="#94A3B8"
+                          value={formData.captureMoment2?.startsWith('data:') ? '(Uploaded Base64 image)' : (formData.captureMoment2 || '')}
+                          onChangeText={(t) => setFormData({ ...formData, captureMoment2: t })}
+                        />
+                      </View>
+                    </View>
+                  </View>
+
+                  {/* Slot 5: Capture Moments Image 3 */}
+                  <View style={{ backgroundColor: '#FFFFFF', borderRadius: 12, padding: 14, borderWidth: 1, borderColor: '#E2E8F0' }}>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: '#1E293B' }}>5. Capture Moments Image 3 (Top Square 2)</Text>
+                      <View style={{ flexDirection: 'row', gap: 6 }}>
+                        {formData.captureMoment3 ? (
+                          <TouchableOpacity
+                            style={{ backgroundColor: '#F1F5F9', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 12 }}
+                            onPress={() => setFormData({ ...formData, captureMoment3: '' })}
+                          >
+                            <Text style={{ color: '#64748B', fontSize: 11 }}>Reset</Text>
+                          </TouchableOpacity>
+                        ) : null}
+                        <TouchableOpacity
+                          style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#0B5CAD', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16 }}
+                          onPress={() => handlePickAndUploadTripImage('captureMoment3')}
+                          disabled={uploadingImageField === 'captureMoment3'}
+                        >
+                          {uploadingImageField === 'captureMoment3' ? (
+                            <ActivityIndicator size="small" color="#FFFFFF" />
+                          ) : (
+                            <>
+                              <Ionicons name="cloud-upload-outline" size={14} color="#FFFFFF" style={{ marginRight: 4 }} />
+                              <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '700' }}>Upload Photo</Text>
+                            </>
+                          )}
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                      <Image source={resolveAsset(formData.captureMoment3 || 'hub3.jpg', 'hub3.jpg')} style={{ width: 80, height: 50, borderRadius: 8, borderWidth: 1, borderColor: '#CBD5E1' }} />
+                      <View style={{ flex: 1 }}>
+                        <TextInput
+                          style={[styles.formInput, { height: 34, fontSize: 11, paddingVertical: 4 }]}
+                          placeholder="Image URL or leave empty for dynamic gallery rotation"
+                          placeholderTextColor="#94A3B8"
+                          value={formData.captureMoment3?.startsWith('data:') ? '(Uploaded Base64 image)' : (formData.captureMoment3 || '')}
+                          onChangeText={(t) => setFormData({ ...formData, captureMoment3: t })}
+                        />
+                      </View>
+                    </View>
+                  </View>
                 </View>
               </View>
             </ScrollView>
@@ -1382,6 +1923,46 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 24,
+  },
+
+  heroBanner: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 24,
+    flexWrap: 'wrap',
+    gap: 16,
+  },
+
+  heroLeft: {
+    flex: 1,
+    minWidth: 280,
+  },
+
+  heroBadgeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 6,
+  },
+
+  heroBadgePill: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#0B5CAD',
+    backgroundColor: '#EFF6FF',
+    borderColor: '#BFDBFE',
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: 6,
+    letterSpacing: 0.5,
+  },
+
+  heroActionsRow: {
+    flexDirection: 'row',
+    gap: 10,
+    alignItems: 'center',
+    flexWrap: 'wrap',
   },
 
   title: {

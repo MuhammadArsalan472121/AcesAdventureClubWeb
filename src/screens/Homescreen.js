@@ -281,9 +281,26 @@ export default function HomeScreen() {
 
               {/* Right/Bottom: Details, Pricing & Action Buttons */}
               <View style={styles.adDetailsCard}>
-                <View style={styles.adBadgeChip}>
-                  <Text style={styles.adBadgeChipText}>{currentPosterSlide.badge}</Text>
-                </View>
+                {/* Promo Badges (Multi-selection display) */}
+                {(() => {
+                  const badges = Array.isArray(currentPosterSlide.badges) && currentPosterSlide.badges.length > 0
+                    ? currentPosterSlide.badges
+                    : currentPosterSlide.badge
+                      ? [currentPosterSlide.badge]
+                      : [];
+
+                  if (badges.length === 0) return null;
+
+                  return (
+                    <View style={styles.adBadgesRow}>
+                      {badges.map((bText, idx) => (
+                        <View key={idx} style={styles.adBadgeChip}>
+                          <Text style={styles.adBadgeChipText}>{bText}</Text>
+                        </View>
+                      ))}
+                    </View>
+                  );
+                })()}
 
                 <Text style={[styles.adTripTitle, { fontSize: isMobile ? 22 : isDesktop ? 30 : 25 }]}>
                   {currentPosterSlide.title}
@@ -523,77 +540,76 @@ export default function HomeScreen() {
 
             {/* Adventure Cards Grid */}
             <View style={[styles.cardsContainer, { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between" }]}>
-              {/* Card 1 */}
-              <TouchableOpacity
-                className="gsap-card interactive-card"
-                style={[styles.adventureCard, { width: isDesktop ? "23.5%" : isTablet ? "48%" : "100%", marginBottom: 20 }]}
-                onPress={() => navigation.navigate("ViewTrip")}
-              >
-                <Image source={require("../../assets/hiking.jpg")} style={styles.cardImage} />
-                <View style={styles.cardIcon}>
-                  <Text style={styles.cardIconText}>🥾</Text>
-                </View>
-                <View style={styles.cardOverlay}>
-                  <Text style={styles.cardTitle}>Hiking</Text>
-                  <Text style={styles.cardDescription}>
-                    Explore Scenic Mountain Paths And Breathtaking Landscapes.
-                  </Text>
-                </View>
-              </TouchableOpacity>
+              {(() => {
+                const defaultCats = [
+                  {
+                    id: "hiking",
+                    title: "Hiking",
+                    category: "Hiking",
+                    description: "Explore Scenic Mountain Paths And Breathtaking Landscapes.",
+                    icon: "🥾",
+                    imageKey: "hiking.jpg",
+                  },
+                  {
+                    id: "camping",
+                    title: "Camping",
+                    category: "Camping",
+                    description: "Experience Peaceful Nights Under The Stars.",
+                    icon: "⛺",
+                    imageKey: "camping.jpg",
+                  },
+                  {
+                    id: "trekking",
+                    title: "Trekking",
+                    category: "Trekking",
+                    description: "Discover Breathtaking Mountain Journeys.",
+                    icon: "🎒",
+                    imageKey: "trekking.jpg",
+                  },
+                  {
+                    id: "one-day-trip",
+                    title: "One Day Trip",
+                    category: "One Day Trip",
+                    description: "Quick Escapes And Perfect Single-Day Getaways.",
+                    icon: "🌅",
+                    imageKey: "nature.jpg",
+                  },
+                ];
 
-              {/* Card 2 */}
-              <TouchableOpacity
-                className="gsap-card interactive-card"
-                style={[styles.adventureCard, { width: isDesktop ? "23.5%" : isTablet ? "48%" : "100%", marginBottom: 20 }]}
-                onPress={() => navigation.navigate("ViewTrip")}
-              >
-                <Image source={require("../../assets/camping.jpg")} style={styles.cardImage} />
-                <View style={styles.cardIcon}>
-                  <Text style={styles.cardIconText}>⛺</Text>
-                </View>
-                <View style={styles.cardOverlay}>
-                  <Text style={styles.cardTitle}>Camping</Text>
-                  <Text style={styles.cardDescription}>
-                    Experience Peaceful Nights Under The Stars.
-                  </Text>
-                </View>
-              </TouchableOpacity>
+                const categories = Array.isArray(homeContent?.adventureCategories) && homeContent.adventureCategories.length > 0
+                  ? homeContent.adventureCategories
+                  : defaultCats;
 
-              {/* Card 3 */}
-              <TouchableOpacity
-                className="gsap-card interactive-card"
-                style={[styles.adventureCard, { width: isDesktop ? "23.5%" : isTablet ? "48%" : "100%", marginBottom: 20 }]}
-                onPress={() => navigation.navigate("ViewTrip")}
-              >
-                <Image source={require("../../assets/trekking.jpg")} style={styles.cardImage} />
-                <View style={styles.cardIcon}>
-                  <Text style={styles.cardIconText}>🎒</Text>
-                </View>
-                <View style={styles.cardOverlay}>
-                  <Text style={styles.cardTitle}>Trekking</Text>
-                  <Text style={styles.cardDescription}>
-                    Discover Breathtaking Mountain Journeys.
-                  </Text>
-                </View>
-              </TouchableOpacity>
+                return categories.map((cat, idx) => {
+                  const targetCategory = cat.title || cat.category || "Hiking";
+                  const imageSrc = cat.imageKey ? resolveAsset(cat.imageKey, "hiking.jpg") : resolveAsset(defaultCats[idx % defaultCats.length].imageKey);
 
-              {/* Card 4 */}
-              <TouchableOpacity
-                className="gsap-card interactive-card"
-                style={[styles.adventureCard, { width: isDesktop ? "23.5%" : isTablet ? "48%" : "100%", marginBottom: 20 }]}
-                onPress={() => navigation.navigate("ViewTrip")}
-              >
-                <Image source={require("../../assets/nature.jpg")} style={styles.cardImage} />
-                <View style={styles.cardIcon}>
-                  <Text style={styles.cardIconText}>🌅</Text>
-                </View>
-                <View style={styles.cardOverlay}>
-                  <Text style={styles.cardTitle}>One Day Trip</Text>
-                  <Text style={styles.cardDescription}>
-                    Quick Escapes And Perfect Single-Day Getaways.
-                  </Text>
-                </View>
-              </TouchableOpacity>
+                  return (
+                    <TouchableOpacity
+                      key={cat.id || idx}
+                      className="gsap-card interactive-card"
+                      style={[styles.adventureCard, { width: isDesktop ? "23.5%" : isTablet ? "48%" : "100%", marginBottom: 20 }]}
+                      onPress={() => {
+                        navigation.navigate("BrowseTrips", {
+                          category: targetCategory,
+                          filter: targetCategory,
+                          categoryTripIds: cat.assignedTripIds || [],
+                        });
+                      }}
+                      activeOpacity={0.88}
+                    >
+                      <Image source={imageSrc} style={styles.cardImage} />
+                      <View style={styles.cardIcon}>
+                        <Text style={styles.cardIconText}>{cat.icon || "🏔️"}</Text>
+                      </View>
+                      <View style={styles.cardOverlay}>
+                        <Text style={styles.cardTitle}>{cat.title}</Text>
+                        <Text style={styles.cardDescription}>{cat.description}</Text>
+                      </View>
+                    </TouchableOpacity>
+                  );
+                });
+              })()}
             </View>
           </View>
         </View>
@@ -867,13 +883,6 @@ export default function HomeScreen() {
                 </View>
               </View>
             </ImageBackground>
-
-            {/* Start Exploring Center Button */}
-            <View style={{ alignItems: "center", marginTop: 30 }}>
-              <TouchableOpacity style={styles.startExploringBtn} onPress={() => navigation.navigate("BrowseTrips")}>
-                <Text style={styles.startExploringBtnText}>Start Exploring</Text>
-              </TouchableOpacity>
-            </View>
           </View>
         </View>
 
@@ -1670,6 +1679,13 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
   },
 
+  adBadgesRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    marginBottom: 12,
+  },
+
   adBadgeChip: {
     alignSelf: "flex-start",
     backgroundColor: "rgba(239, 68, 68, 0.15)",
@@ -1678,7 +1694,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 5,
     borderRadius: 14,
-    marginBottom: 12,
   },
 
   adBadgeChipText: {

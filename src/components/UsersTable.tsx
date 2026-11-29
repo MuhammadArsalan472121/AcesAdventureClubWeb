@@ -1,6 +1,5 @@
-import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useData } from '../context/DataContext';
 
 export default function UsersTable() {
@@ -40,49 +39,49 @@ export default function UsersTable() {
         </View>
       ) : (
         recentUsers.map((user) => {
-        const initials = user.name
-          ? user.name
+          const initials = user.name
+            ? user.name
               .split(' ')
               .map((n: string) => n[0])
               .join('')
               .toUpperCase()
-          : 'U';
+            : 'U';
 
-        return (
-          <View style={styles.row} key={user.id}>
-            <View style={[styles.nameCell, { flex: 2 }]}>
-              <View style={styles.avatar}>
-                <Text style={styles.avatarText}>{initials}</Text>
+          return (
+            <View style={styles.row} key={user.id}>
+              <View style={[styles.nameCell, { flex: 2 }]}>
+                <View style={styles.avatar}>
+                  <Text style={styles.avatarText}>{initials}</Text>
+                </View>
+
+                <Text style={styles.name}>{user.name}</Text>
               </View>
 
-              <Text style={styles.name}>{user.name}</Text>
+              <Text style={[styles.cell, { flex: 2 }]}>{user.email}</Text>
+
+              <Text style={[styles.cell, { fontWeight: '700', color: '#0B5CAD' }]}>{user.role}</Text>
+
+              <View style={styles.statusCell}>
+                <Text
+                  style={[
+                    styles.status,
+                    user.emailVerified === true || user.isVerified === true || user.status === 'VERIFIED'
+                      ? styles.verified
+                      : user.status === 'ACTIVE'
+                        ? styles.active
+                        : styles.inactive,
+                  ]}
+                >
+                  {user.emailVerified === true || user.isVerified === true || user.status === 'VERIFIED'
+                    ? '✓ VERIFIED'
+                    : user.status}
+                </Text>
+              </View>
+
+              <Text style={styles.cell}>{user.joined}</Text>
             </View>
-
-            <Text style={[styles.cell, { flex: 2 }]}>{user.email}</Text>
-
-            <Text style={[styles.cell, { fontWeight: '700', color: '#0B5CAD' }]}>{user.role}</Text>
-
-            <View style={styles.statusCell}>
-              <Text
-                style={[
-                  styles.status,
-                  user.emailVerified === true || user.isVerified === true || user.status === 'VERIFIED'
-                    ? styles.verified
-                    : user.status === 'ACTIVE'
-                    ? styles.active
-                    : styles.inactive,
-                ]}
-              >
-                {user.emailVerified === true || user.isVerified === true || user.status === 'VERIFIED'
-                  ? '✓ VERIFIED'
-                  : user.status}
-              </Text>
-            </View>
-
-            <Text style={styles.cell}>{user.joined}</Text>
-          </View>
-        );
-      })
+          );
+        })
       )}
     </View>
   );
